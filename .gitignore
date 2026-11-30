@@ -1,0 +1,19 @@
+# Local data
+data/
+node_modules/
+
+# Secrets
+.env
+
+# macOS
+.DS_Store
+
+# Vercel
+.vercel
+.env*
+
+!.env.example
+
+# Test artifacts
+.playwright-mcp/
+*.png
