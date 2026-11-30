@@ -9,7 +9,7 @@
     "build": "node -e \"process.exit(0)\""
   },
   "engines": {
-    "node": "22.x"
+    "node": ">22 <27"
   },
   "dependencies": {
     "@vercel/blob": "2.4.0"
