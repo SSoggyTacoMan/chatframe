@@ -8,7 +8,8 @@
   var SETTINGS_KEY = 'chatframe.settings.v1';
   var OLD_AI_KEY = 'chatframe.ai.v1';
   var SESSION_KEY = 'chatframe.session.v3';
-  var OLD_SESSION_KEYS = ['chatframe.session.v1', 'chatframe.session.v2'];
+  var LEGACY_SESSION_KEY = 'chatframe.session.v2';
+  var OLD_SESSION_KEYS = ['chatframe.session.v1'];
   var PBKDF2_ITERATIONS = 210000;
   var AI_TIMEOUT_MS = 65000;
 
@@ -192,17 +193,26 @@
 
   function restoreSession() {
     var s = readJSON(sessionStorage, SESSION_KEY, null);
+    if (!s) s = readJSON(sessionStorage, LEGACY_SESSION_KEY, null);
     if (!s || s.version !== 1 || !s.data || !Array.isArray(s.data.messages) || !s.data.messages.length) {
       return false;
     }
     if (!s.data.participants || !s.data.stats) return false;
-    state.data = s.data;
     state.title = typeof s.title === 'string' && s.title.trim() ? s.title.trim() : 'Conversation';
     state.summary = typeof s.summary === 'string' ? s.summary : '';
     state.meName = typeof s.meName === 'string' && s.meName.trim() ? s.meName.trim() : state.meName;
     state.raw = typeof s.raw === 'string' ? s.raw : '';
     state.meKey = typeof s.meKey === 'string' ? s.meKey : '';
     state.filter = null;
+    try {
+      // Rebuild normalizes aliases and stats, including sessions saved
+      // before duplicate-name merging existed.
+      state.data = ChatParser.rebuild(s.data, { meName: state.meName });
+    } catch (err) {
+      return false;
+    }
+    try { sessionStorage.removeItem(LEGACY_SESSION_KEY); } catch (err) { /* ignore */ }
+    saveSessionNow();
     return true;
   }
 

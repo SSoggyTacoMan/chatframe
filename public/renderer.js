@@ -111,7 +111,7 @@
             (isMe ? '<span class="you">(you)</span>' : '') +
           '</div>' +
           '<div class="stat-num">' + n(count) + '</div>' +
-          '<div class="stat-label">messages (' + percent + '%)</div>' +
+          '<div class="stat-label">' + (count === 1 ? 'message' : 'messages') + ' (' + percent + '%)</div>' +
           '<div class="stat-bar"><i style="width:' + percent + '%"></i></div>' +
         '</' + tag + '>';
     }).join('');
@@ -272,7 +272,10 @@
     else if (stats.dayLabels && stats.dayLabels.length > 1) dayLabel = stats.dayLabels.length + ' days';
     else dayLabel = stats.partOfDay || '';
 
-    var meta = [n(messages) + ' messages', participants.length + ' participants'];
+    var meta = [
+      n(messages) + (messages === 1 ? ' message' : ' messages'),
+      participants.length + (participants.length === 1 ? ' participant' : ' participants')
+    ];
     if (dayLabel) meta.push(dayLabel);
     if (stats.rangeLabel) meta.push(stats.rangeLabel);
 
@@ -314,7 +317,7 @@
       renderSummary(view.summary, view) +
       '<section class="stats" aria-label="Participants">' + renderStats(data, ctx, view) + '</section>' +
       '<section class="card chat-card">' +
-        '<div class="chat-top"><span>' + esc(data.sourceLabel) + ' conversation</span><span>Read-only · ' + n(messages) + ' messages</span></div>' +
+        '<div class="chat-top"><span>' + esc(data.sourceLabel) + ' conversation</span><span>Read-only · ' + n(messages) + (messages === 1 ? ' message' : ' messages') + '</span></div>' +
         '<div class="chat-body">' + transcript + '</div>' +
       '</section>' +
       '<footer class="overview-foot">' + esc(data.sourceLabel) + ' conversation' + esc(footerDate) + ' · Made with Chatframe</footer>' +
