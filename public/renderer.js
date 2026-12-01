@@ -186,7 +186,10 @@
   }
 
   function renderContextGroup(messages, ctx, view) {
-    var text = messages.map(function (message) { return message.text || ''; }).filter(Boolean).join('\n');
+    var bubbles = messages.map(function (message) {
+      if (!message.text) return '';
+      return '<div class="bubble context-bubble">' + esc(message.text) + '</div>';
+    }).join('');
     var picker = '';
     if (view.interactive && ctx.participants.length) {
       var ids = messages.map(function (message) { return message.id; }).filter(Boolean).join(',');
@@ -202,7 +205,7 @@
       '<span class="avatar context-avatar" aria-hidden="true">?</span>' +
       '<div class="col">' +
         '<div class="meta"><b>Earlier messages</b><span class="you">no speaker labels in the copy</span></div>' +
-        '<div class="bubble context-bubble">' + esc(text) + '</div>' +
+        bubbles +
         picker +
       '</div>' +
     '</div>';

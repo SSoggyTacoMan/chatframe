@@ -706,7 +706,9 @@
       message.attachment = !!message.attachment;
     });
     state.data = ChatParser.rebuild(state.data, { meName: state.meName });
-    state.meKey = inferMeKey(state.data, state.meName) || state.meKey;
+    var nextMeKey = inferMeKey(state.data, state.meName);
+    if (nextMeKey) state.meKey = nextMeKey;
+    else if (!(state.data.participants || []).some(function (p) { return p.key === state.meKey; })) state.meKey = '';
     scheduleSessionSave();
     renderDoc();
   }
