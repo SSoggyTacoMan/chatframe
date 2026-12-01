@@ -2,7 +2,7 @@
 (function (global) {
   'use strict';
 
-  var PALETTE = ['#4f5ff0', '#d96522', '#c73d76', '#1f8a63', '#7c5cd6', '#0f7a8a', '#8a6d1f'];
+  var PALETTE = ['#0a66ff', '#d9622b', '#c73d76', '#138a63', '#7a5af8', '#0b7f95', '#9a7414'];
 
   var ICONS = {
     'arrow-up-right': '<path d="M7 17 17 7M8 7h9v9"/>',
@@ -94,25 +94,21 @@
   }
 
   function renderStats(data, ctx, view) {
-    var total = data.stats.messageCount || 1;
     return data.participants.map(function (participant) {
       var name = ctx.nameFor(participant.key);
       var isMe = ctx.isMe(participant.key);
       var count = participant.count || 0;
-      var percent = Math.round((count / total) * 100);
       var active = view.filter === participant.key;
       var tag = view.interactive ? 'button' : 'div';
       var attrs = view.interactive
-        ? ' type="button" data-filter="' + esc(participant.key) + '" aria-pressed="' + (active ? 'true' : 'false') + '" title="Show ' + esc(name) + '"'
+        ? ' type="button" data-filter="' + esc(participant.key) + '" aria-pressed="' + (active ? 'true' : 'false') + '" title="Show ' + esc(name) + ' · ' + n(count) + ' messages"'
         : '';
-      return '<' + tag + ' class="stat' + (active ? ' is-active' : '') + '" style="--p:' + participant.color + '"' + attrs + '>' +
-          '<div class="stat-top">' + avatar(name, participant.color) +
-            '<span class="stat-name">' + esc(name) + '</span>' +
-            (isMe ? '<span class="you">(you)</span>' : '') +
-          '</div>' +
-          '<div class="stat-num">' + n(count) + '</div>' +
-          '<div class="stat-label">' + (count === 1 ? 'message' : 'messages') + ' (' + percent + '%)</div>' +
-          '<div class="stat-bar"><i style="width:' + percent + '%"></i></div>' +
+      return '<' + tag + ' class="stat' + (active ? ' is-active' : '') + (isMe ? ' is-me' : '') + '" style="--p:' + participant.color + '"' + attrs + '>' +
+          avatar(name, participant.color) +
+          '<span class="stat-body">' +
+            '<span class="stat-name">' + esc(name) + (isMe ? ' <span class="you">(you)</span>' : '') + '</span>' +
+            '<span class="stat-label">' + n(count) + (count === 1 ? ' message' : ' messages') + '</span>' +
+          '</span>' +
         '</' + tag + '>';
     }).join('');
   }
@@ -123,7 +119,7 @@
     var button = view.interactive
       ? '<button class="btn-link" id="ai-summary-btn" type="button">' + (text ? 'Rewrite with AI' : 'Write with AI') + '</button>'
       : '';
-    return '<section class="card summary">' +
+    return '<section class="summary">' +
       '<div class="summary-head"><h2>Overview</h2>' + button + '</div>' +
       '<div class="summary-text' + (text ? '' : ' is-empty') + '"' +
         (view.interactive ? ' contenteditable="true" spellcheck="true" role="textbox" aria-label="Chat overview" data-edit="summary"' : '') +
@@ -301,25 +297,30 @@
 
     var footerDate = dayLabel && stats.dayLabels && stats.dayLabels.length === 1 ? ' · ' + dayLabel : '';
     var styleClass = view.style === 'feed' ? ' feed' : '';
+    var filterNote = view.filter && view.interactive
+      ? '<div class="filter-note">Showing <b>' + esc(filterText) + '</b> only. <button class="btn-link" id="clear-filter" type="button">Show everyone</button></div>'
+      : '';
+    var headSide = '';
+    if (!view.interactive) headSide += '<span class="mode-badge">Read-only</span>';
+    if (youPicker) headSide += youPicker;
 
     return '<div class="overview' + styleClass + '" id="sheet">' +
-      '<header class="overview-head">' +
-        '<div class="kicker">' + esc(data.sourceLabel) + '</div>' +
-        '<h1 class="overview-title"' +
-          (view.interactive ? ' contenteditable="true" spellcheck="false" role="textbox" aria-label="Conversation title" data-edit="title"' : '') +
-          '>' + esc(title) + '</h1>' +
-        '<p class="overview-sub">' + esc(meta.join(' · ')) + '</p>' +
-        youPicker +
-        (view.filter && view.interactive
-          ? '<div class="filter-note">Showing <b>' + esc(filterText) + '</b> only. <button class="btn-link" id="clear-filter" type="button">Show everyone</button></div>'
-          : '') +
-      '</header>' +
-      renderSummary(view.summary, view) +
-      '<section class="stats" aria-label="Participants">' + renderStats(data, ctx, view) + '</section>' +
-      '<section class="card chat-card">' +
-        '<div class="chat-top"><span>' + esc(data.sourceLabel) + ' conversation</span><span>Read-only · ' + n(messages) + (messages === 1 ? ' message' : ' messages') + '</span></div>' +
-        '<div class="chat-body">' + transcript + '</div>' +
-      '</section>' +
+      '<div class="conversation-window">' +
+        '<header class="conversation-head">' +
+          '<div class="conversation-head-main">' +
+            '<div class="kicker">' + esc(data.sourceLabel) + '</div>' +
+            '<h1 class="overview-title"' +
+              (view.interactive ? ' contenteditable="true" spellcheck="false" role="textbox" aria-label="Conversation title" data-edit="title"' : '') +
+              '>' + esc(title) + '</h1>' +
+            '<p class="overview-sub">' + esc(meta.join(' · ')) + '</p>' +
+          '</div>' +
+          (headSide ? '<div class="conversation-head-side">' + headSide + '</div>' : '') +
+        '</header>' +
+        '<section class="stats" aria-label="Participants">' + renderStats(data, ctx, view) + '</section>' +
+        filterNote +
+        renderSummary(view.summary, view) +
+        '<section class="chat-body" aria-label="Conversation">' + transcript + '</section>' +
+      '</div>' +
       '<footer class="overview-foot">' + esc(data.sourceLabel) + ' conversation' + esc(footerDate) + ' · Made with Chatframe</footer>' +
     '</div>';
   }
