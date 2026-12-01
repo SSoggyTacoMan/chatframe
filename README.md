@@ -2,7 +2,7 @@
 
 Paste a raw chat export and get a clean, read-only chat page. The server-side AI restores speakers, timestamps, reply quotes and system events; the app renders them as a plain chat with participant stats. Share the result as a link with an optional password, or download a self-contained HTML file.
 
-**Live:** <https://chatframe-iota.vercel.app>
+**Live:** <https://chatframe.ssoggy.com>
 
 No chat content is bundled with the project. The app opens on an empty paste screen.
 

@@ -321,7 +321,9 @@
         renderSummary(view.summary, view) +
         '<section class="chat-body" aria-label="Conversation">' + transcript + '</section>' +
       '</div>' +
-      '<footer class="overview-foot">' + esc(data.sourceLabel) + ' conversation' + esc(footerDate) + ' · Made with Chatframe</footer>' +
+      '<footer class="overview-foot">' + esc(data.sourceLabel) + ' conversation' + esc(footerDate) + ' · Made with Chatframe' +
+        '<span class="ai-disclaimer"> · This site is fully AI-coded.</span>' +
+      '</footer>' +
     '</div>';
   }
 
