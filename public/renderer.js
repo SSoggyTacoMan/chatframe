@@ -45,29 +45,43 @@
     return clean.charAt(0).toUpperCase();
   }
 
-  function displayName(participant, view) {
+  function effectiveMeKey(data, view) {
+    if (typeof view.meKey === 'string') return view.meKey;
+    var me = data.participants.filter(function (p) { return p.isMe; })[0];
+    return me ? me.key : '';
+  }
+
+  function displayName(participant, view, meKey) {
     if (!participant) return 'Unknown';
-    if (participant.isMe) return view.meName || 'You';
+    var isMe = meKey ? participant.key === meKey : participant.isMe;
+    if (isMe) {
+      if (participant.key === 'me') return view.meName || 'You';
+      return capitalize(participant.name);
+    }
     return capitalize(participant.name);
   }
 
   function buildContext(data, view) {
     var byKey = new Map();
+    var meKey = effectiveMeKey(data, view);
     data.participants.forEach(function (p, index) {
       p.color = PALETTE[index % PALETTE.length];
       byKey.set(p.key, p);
     });
     return {
       byKey: byKey,
+      participants: data.participants,
+      meKey: meKey,
       colorFor: function (key) {
         var p = byKey.get(key);
         return p ? p.color : '#9a9385';
       },
       nameFor: function (key) {
         var p = byKey.get(key);
-        return p ? displayName(p, view) : 'Unknown';
+        return p ? displayName(p, view, meKey) : 'Unknown';
       },
       isMe: function (key) {
+        if (meKey) return key === meKey;
         var p = byKey.get(key);
         return !!(p && p.isMe);
       }
@@ -82,7 +96,8 @@
   function renderStats(data, ctx, view) {
     var total = data.stats.messageCount || 1;
     return data.participants.map(function (participant) {
-      var name = displayName(participant, view);
+      var name = ctx.nameFor(participant.key);
+      var isMe = ctx.isMe(participant.key);
       var count = participant.count || 0;
       var percent = Math.round((count / total) * 100);
       var active = view.filter === participant.key;
@@ -93,7 +108,7 @@
       return '<' + tag + ' class="stat' + (active ? ' is-active' : '') + '" style="--p:' + participant.color + '"' + attrs + '>' +
           '<div class="stat-top">' + avatar(name, participant.color) +
             '<span class="stat-name">' + esc(name) + '</span>' +
-            (participant.isMe ? '<span class="you">(you)</span>' : '') +
+            (isMe ? '<span class="you">(you)</span>' : '') +
           '</div>' +
           '<div class="stat-num">' + n(count) + '</div>' +
           '<div class="stat-label">messages (' + percent + '%)</div>' +
@@ -170,18 +185,44 @@
     return '<div class="system' + (filtered ? ' is-dimmed' : '') + '"><span>' + text + '</span></div>';
   }
 
-  function renderContext(message, view) {
-    return '<div class="context-note' + (view.filter ? ' is-dimmed' : '') + '">' +
-      '<div class="context-label">Earlier in the chat · no speaker labels in the copy</div>' +
-      '<div class="context-text">' + esc(message.text) + '</div>' +
+  function renderContextGroup(messages, ctx, view) {
+    var text = messages.map(function (message) { return message.text || ''; }).filter(Boolean).join('\n');
+    var picker = '';
+    if (view.interactive && ctx.participants.length) {
+      var ids = messages.map(function (message) { return message.id; }).filter(Boolean).join(',');
+      var options = '<option value="">Who said this?</option>' + ctx.participants.map(function (participant) {
+        return '<option value="' + esc(participant.key) + '">' + esc(ctx.nameFor(participant.key)) + '</option>';
+      }).join('');
+      picker = '<div class="context-assign"><label>Attribute to</label>' +
+        '<select class="you-select context-select" data-assign="' + esc(ids) + '" aria-label="Attribute these messages to a participant">' +
+          options +
+        '</select></div>';
+    }
+    return '<div class="group context-group' + (view.filter ? ' is-dimmed' : '') + '">' +
+      '<span class="avatar context-avatar" aria-hidden="true">?</span>' +
+      '<div class="col">' +
+        '<div class="meta"><b>Earlier messages</b><span class="you">no speaker labels in the copy</span></div>' +
+        '<div class="bubble context-bubble">' + esc(text) + '</div>' +
+        picker +
+      '</div>' +
     '</div>';
   }
 
   function renderTranscript(data, ctx, view) {
     var groups = [];
     var last = null;
+    var lastGroup = null;
     data.messages.forEach(function (message) {
-      if (message.type === 'context') return;
+      if (message.type === 'context') {
+        if (lastGroup && lastGroup.kind === 'context') lastGroup.messages.push(message);
+        else {
+          lastGroup = { kind: 'context', messages: [message] };
+          groups.push(lastGroup);
+        }
+        last = null;
+        return;
+      }
+      lastGroup = null;
       if (message.type === 'system') {
         groups.push({ kind: 'system', message: message });
         last = null;
@@ -210,6 +251,7 @@
         currentDay = day;
       }
       if (group.kind === 'group') html += renderGroup(group, ctx, view);
+      else if (group.kind === 'context') html += renderContextGroup(group.messages, ctx, view);
       else html += renderSystem(group.message, ctx, view);
     });
     return html;
@@ -233,14 +275,21 @@
 
     var filterText = '';
     if (view.filter) {
-      var active = ctx.byKey.get(view.filter);
-      filterText = active ? displayName(active, view) : '';
+      filterText = ctx.nameFor(view.filter);
     }
 
-    var contextItems = data.messages.filter(function (m) { return m.type === 'context'; });
-    var contextHtml = contextItems.map(function (m) { return renderContext(m, view); }).join('');
+    var youPicker = '';
+    if (view.interactive && participants.length > 1) {
+      var options = '<option value="">Choose…</option>' + participants.map(function (participant) {
+        return '<option value="' + esc(participant.key) + '"' + (ctx.isMe(participant.key) ? ' selected' : '') + '>' +
+          esc(ctx.nameFor(participant.key)) + '</option>';
+      }).join('');
+      youPicker = '<div class="you-picker"><label for="you-select">You are</label>' +
+        '<select id="you-select" class="you-select">' + options + '</select></div>';
+    }
+
     var transcript = renderTranscript(data, ctx, view);
-    if (!transcript && !contextHtml) {
+    if (!transcript) {
       transcript = '<div class="chat-empty">No messages in this conversation.</div>';
     }
 
@@ -254,6 +303,7 @@
           (view.interactive ? ' contenteditable="true" spellcheck="false" role="textbox" aria-label="Conversation title" data-edit="title"' : '') +
           '>' + esc(title) + '</h1>' +
         '<p class="overview-sub">' + esc(meta.join(' · ')) + '</p>' +
+        youPicker +
         (view.filter && view.interactive
           ? '<div class="filter-note">Showing <b>' + esc(filterText) + '</b> only. <button class="btn-link" id="clear-filter" type="button">Show everyone</button></div>'
           : '') +
@@ -262,7 +312,7 @@
       '<section class="stats" aria-label="Participants">' + renderStats(data, ctx, view) + '</section>' +
       '<section class="card chat-card">' +
         '<div class="chat-top"><span>' + esc(data.sourceLabel) + ' conversation</span><span>Read-only · ' + n(messages) + ' messages</span></div>' +
-        '<div class="chat-body">' + contextHtml + transcript + '</div>' +
+        '<div class="chat-body">' + transcript + '</div>' +
       '</section>' +
       '<footer class="overview-foot">' + esc(data.sourceLabel) + ' conversation' + esc(footerDate) + ' · Made with Chatframe</footer>' +
     '</div>';

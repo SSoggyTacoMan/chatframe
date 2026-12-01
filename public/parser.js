@@ -639,8 +639,97 @@
     return start.label + ' – ' + end.label;
   }
 
+  function isAliasVariant(a, b) {
+    var x = nameKey(a);
+    var y = nameKey(b);
+    if (!x || !y || x === y) return false;
+    if (x.length < 3 || y.length < 3) return false;
+    var short = x.length <= y.length ? x : y;
+    var long = x.length <= y.length ? y : x;
+    var longRaw = x.length <= y.length ? b : a;
+    var extra = '';
+    if (long.indexOf(short + ' ') === 0) extra = long.slice(short.length + 1);
+    else if (long.slice(-(short.length + 1)) === ' ' + short) extra = long.slice(0, long.length - short.length - 1);
+    else return false;
+    if (extra.length > 3 || !/^[a-z0-9.]+$/i.test(extra)) return false;
+    // The extra token must look like a status/workspace marker ("W", "WS",
+    // "HQ."), not an ordinary word such as "The" in "The Alex".
+    var marker = String(longRaw || '').split(/\s+/).filter(function (token) {
+      return nameKey(token) === extra;
+    })[0];
+    return !!marker && /^[A-Z0-9.]{1,3}$/.test(marker);
+  }
+
+  function mergeAliasSenders(messages) {
+    var counts = new Map();
+    var raws = new Map();
+    var collect = function (raw) {
+      var key = nameKey(raw);
+      if (!key) return;
+      counts.set(key, (counts.get(key) || 0) + 1);
+      if (!raws.has(key)) raws.set(key, cleanName(raw));
+    };
+
+    messages.forEach(function (message) {
+      if (message.type === 'message' && message.senderRaw) collect(message.senderRaw);
+      (message.quotes || []).forEach(function (quote) {
+        if (quote.sender) collect(quote.sender);
+      });
+      if (message.type === 'system' && message.actorRaw) collect(message.actorRaw);
+    });
+
+    var keys = Array.from(counts.keys());
+    var groups = [];
+    keys.forEach(function (key) {
+      var group = groups.find(function (candidate) {
+        return candidate.keys.some(function (existing) { return isAliasVariant(raws.get(existing), raws.get(key)); });
+      });
+      if (group) group.keys.push(key);
+      else groups.push({ keys: [key] });
+    });
+
+    var remap = new Map();
+    groups.forEach(function (group) {
+      if (group.keys.length < 2) return;
+      group.keys.sort(function (a, b) {
+        var lenA = raws.get(a).length;
+        var lenB = raws.get(b).length;
+        if (lenA !== lenB) return lenA - lenB;
+        var countA = counts.get(a) || 0;
+        var countB = counts.get(b) || 0;
+        if (countA !== countB) return countB - countA;
+        return a.localeCompare(b);
+      });
+      var canonical = group.keys[0];
+      group.keys.forEach(function (key) {
+        remap.set(key, { key: canonical, raw: raws.get(canonical) });
+      });
+    });
+
+    if (!remap.size) return;
+
+    var apply = function (target, rawField, keyField) {
+      var replacement = remap.get(nameKey(target[rawField] || ''));
+      if (!replacement) return;
+      target[rawField] = replacement.raw;
+      target[keyField] = replacement.key;
+    };
+
+    messages.forEach(function (message) {
+      if (message.type === 'message') apply(message, 'senderRaw', 'senderKey');
+      (message.quotes || []).forEach(function (quote) {
+        apply(quote, 'sender', 'senderKey');
+      });
+      if (message.type === 'system' && message.actorRaw) {
+        var replacement = remap.get(nameKey(message.actorRaw));
+        if (replacement) message.actorRaw = replacement.raw;
+      }
+    });
+  }
+
   function finalize(result, options) {
     var messages = result.messages || [];
+    mergeAliasSenders(messages);
     messages.forEach(function (message, index) {
       message.id = 'm' + (index + 1);
     });
@@ -920,9 +1009,19 @@
     return finalize(result, options);
   }
 
+  function rebuild(data, options) {
+    return finalize({
+      source: data.source,
+      messages: data.messages,
+      warnings: data.warnings || [],
+      detected: data.detected
+    }, options || {});
+  }
+
   global.ChatParser = {
     parse: parse,
     normalizeStructured: normalizeStructured,
+    rebuild: rebuild,
     detect: detectFormat,
     cleanName: cleanName,
     nameKey: nameKey

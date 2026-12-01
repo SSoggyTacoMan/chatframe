@@ -7,8 +7,8 @@
 
   var SETTINGS_KEY = 'chatframe.settings.v1';
   var OLD_AI_KEY = 'chatframe.ai.v1';
-  var SESSION_KEY = 'chatframe.session.v2';
-  var OLD_SESSION_KEY = 'chatframe.session.v1';
+  var SESSION_KEY = 'chatframe.session.v3';
+  var OLD_SESSION_KEYS = ['chatframe.session.v1', 'chatframe.session.v2'];
   var PBKDF2_ITERATIONS = 210000;
   var AI_TIMEOUT_MS = 65000;
 
@@ -20,6 +20,7 @@
     meName: 'You',
     theme: 'light',
     style: 'bubbles',
+    meKey: '',
     filter: null,
     raw: '',
     backend: null,
@@ -162,7 +163,9 @@
     // An earlier build stored a browser-side AI key and a demo transcript.
     // Remove both now that AI runs on the server and no demo is included.
     try { localStorage.removeItem(OLD_AI_KEY); } catch (err) { /* ignore */ }
-    try { sessionStorage.removeItem(OLD_SESSION_KEY); } catch (err) { /* ignore */ }
+    OLD_SESSION_KEYS.forEach(function (key) {
+      try { sessionStorage.removeItem(key); } catch (err) { /* ignore */ }
+    });
   }
 
   function saveSettings() {
@@ -198,6 +201,7 @@
     state.summary = typeof s.summary === 'string' ? s.summary : '';
     state.meName = typeof s.meName === 'string' && s.meName.trim() ? s.meName.trim() : state.meName;
     state.raw = typeof s.raw === 'string' ? s.raw : '';
+    state.meKey = typeof s.meKey === 'string' ? s.meKey : '';
     state.filter = null;
     return true;
   }
@@ -216,6 +220,7 @@
       title: state.title,
       summary: state.summary,
       meName: state.meName,
+      meKey: state.meKey,
       raw: state.raw,
       savedAt: Date.now()
     });
@@ -230,6 +235,7 @@
       title: state.title,
       summary: state.summary,
       meName: state.meName,
+      meKey: state.meKey || '',
       style: state.style,
       filter: state.filter,
       interactive: true
@@ -398,6 +404,18 @@
       var aiButton = event.target.closest('#ai-summary-btn');
       if (aiButton) {
         requestSummary();
+      }
+    });
+
+    els.docMount.addEventListener('change', function (event) {
+      if (event.target.id === 'you-select') {
+        state.meKey = event.target.value || '';
+        scheduleSessionSave();
+        renderDoc();
+        return;
+      }
+      if (event.target.hasAttribute('data-assign')) {
+        assignContext(event.target.getAttribute('data-assign'), event.target.value);
       }
     });
 
@@ -657,11 +675,48 @@
     return data;
   }
 
+  function inferMeKey(data, meName) {
+    var marked = (data.participants || []).filter(function (p) { return p.isMe; })[0];
+    if (marked) return marked.key;
+    var key = ChatParser.nameKey(meName || '');
+    if (key && key !== 'you' && (data.participants || []).some(function (p) { return p.key === key; })) {
+      return key;
+    }
+    return '';
+  }
+
+  function assignContext(idList, key) {
+    if (!state.data || !key) return;
+    var participant = (state.data.participants || []).filter(function (p) { return p.key === key; })[0];
+    if (!participant) return;
+    var wanted = new Set(String(idList).split(',').filter(Boolean));
+    state.data.messages.forEach(function (message) {
+      if (message.type !== 'context' || !wanted.has(message.id)) return;
+      message.type = 'message';
+      message.senderRaw = participant.raw || participant.name;
+      message.senderKey = participant.key;
+      message.time = '';
+      message.timeShort = '';
+      message.minutes = null;
+      message.hasMeridiem = false;
+      message.date = '';
+      message.dayLabel = '';
+      message.quotes = message.quotes || [];
+      message.preview = null;
+      message.attachment = !!message.attachment;
+    });
+    state.data = ChatParser.rebuild(state.data, { meName: state.meName });
+    state.meKey = inferMeKey(state.data, state.meName) || state.meKey;
+    scheduleSessionSave();
+    renderDoc();
+  }
+
   function applyOverview(parsed, title, summary, meName, raw) {
     state.data = parsed;
     state.title = title || defaultTitle(parsed, meName);
     state.summary = summary || '';
     state.meName = meName;
+    state.meKey = inferMeKey(parsed, meName);
     state.raw = raw;
     state.filter = null;
     state.importing = false;
@@ -1124,6 +1179,7 @@
       title: state.title,
       summary: state.summary,
       meName: state.meName,
+      meKey: state.meKey || '',
       style: state.style,
       filter: null,
       interactive: false
