@@ -754,7 +754,7 @@
     if (aiResult) {
       setImportBusy(false);
       applyOverview(aiResult.overview, aiResult.title, aiResult.summary, meName, raw);
-      var aiCount = aiResult.overview.stats.messageCount;
+      var aiCount = aiResult.overview.stats.totalMessageCount || aiResult.overview.stats.messageCount;
       showToast('Restored with AI · ' + aiCount + ' message' + (aiCount === 1 ? '' : 's'));
       return;
     }
@@ -768,7 +768,7 @@
     } catch (err) {
       parsed = null;
     }
-    if (!parsed || parsed.error || !parsed.stats.messageCount) {
+    if (!parsed || parsed.error || !(parsed.stats.totalMessageCount || parsed.stats.messageCount)) {
       setImportBusy(false);
       var fallbackMessage = aiError
         ? aiError.message + ' The built-in parser could not read it either.'
@@ -782,7 +782,7 @@
 
     setImportBusy(false);
     applyOverview(parsed, defaultTitle(parsed, meName), '', meName, raw);
-    var count = parsed.stats.messageCount;
+    var count = parsed.stats.totalMessageCount || parsed.stats.messageCount;
     if (aiError) {
       showToast('AI couldn’t rebuild this one — used the built-in parser instead.', 'error');
     } else {

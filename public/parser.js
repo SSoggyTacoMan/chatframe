@@ -785,15 +785,18 @@
     }
 
     var messageCount = messages.filter(function (message) { return message.type === 'message'; }).length;
+    var contextCount = messages.filter(function (message) { return message.type === 'context'; }).length;
+    var totalMessageCount = messageCount + contextCount;
     var wordCount = 0;
     var quoteCount = 0;
     var attachmentCount = 0;
     var dayLabels = new Set();
     messages.forEach(function (message) {
-      if (message.type !== 'message') return;
+      if (message.type !== 'message' && message.type !== 'context') return;
       if (message.text) {
         wordCount += message.text.split(/\s+/).filter(Boolean).length;
       }
+      if (message.type !== 'message') return;
       quoteCount += (message.quotes || []).length;
       if (message.attachment) attachmentCount++;
       if (message.dayLabel) dayLabels.add(splitDateLabel(message.dayLabel));
@@ -842,6 +845,8 @@
       stats: {
         participantCount: participants.length,
         messageCount: messageCount,
+        contextCount: contextCount,
+        totalMessageCount: totalMessageCount,
         wordCount: wordCount,
         quoteCount: quoteCount,
         attachmentCount: attachmentCount,
@@ -881,7 +886,7 @@
     result.format = result.source || format;
     var finalized = finalize(result, options);
 
-    if (!finalized.stats.messageCount) {
+    if (!finalized.stats.totalMessageCount) {
       finalized.error = 'No messages could be read. Check the format, or paste a little more of the conversation.';
     }
     return finalized;

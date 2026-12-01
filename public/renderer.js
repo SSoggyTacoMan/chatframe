@@ -266,7 +266,7 @@
     var participants = data.participants || [];
     var stats = data.stats;
     var title = view.title || 'Conversation';
-    var messages = stats.messageCount;
+    var messages = stats.totalMessageCount || stats.messageCount;
     var dayLabel = '';
     if (stats.dayLabels && stats.dayLabels.length === 1) dayLabel = stats.dayLabels[0];
     else if (stats.dayLabels && stats.dayLabels.length > 1) dayLabel = stats.dayLabels.length + ' days';
