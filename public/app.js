@@ -1158,8 +1158,8 @@
 
   function validatePasswordFields(forFile) {
     var password = els.exportPassword.value;
-    if (password.length < 8) {
-      els.exportError.textContent = 'Use at least 8 characters for the password.';
+    if (!password) {
+      els.exportError.textContent = 'Enter a password, or turn off password protection.';
       return null;
     }
     if (password !== els.exportConfirm.value) {
