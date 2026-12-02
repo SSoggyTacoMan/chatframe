@@ -296,7 +296,7 @@
     }
 
     var footerDate = dayLabel && stats.dayLabels && stats.dayLabels.length === 1 ? ' · ' + dayLabel : '';
-    var styleClass = view.style === 'feed' ? ' feed' : '';
+    var styleClass = (view.style === 'feed' ? ' feed' : '') + (view.avatars === false ? ' no-avatars' : '');
     var filterNote = view.filter && view.interactive
       ? '<div class="filter-note">Showing <b>' + esc(filterText) + '</b> only. <button class="btn-link" id="clear-filter" type="button">Show everyone</button></div>'
       : '';

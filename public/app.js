@@ -21,6 +21,7 @@
     meName: 'You',
     theme: 'light',
     style: 'bubbles',
+    showAvatars: true,
     meKey: '',
     filter: null,
     raw: '',
@@ -87,6 +88,7 @@
     els.designDialog = $('#design-dialog');
     els.themeChoices = $('#theme-choices');
     els.styleChoices = $('#style-choices');
+    els.avatarChoices = $('#avatar-choices');
     els.meNameInput = $('#me-name-input');
     els.exportDialog = $('#export-dialog');
     els.shareTabs = $$('.share-tab');
@@ -160,6 +162,7 @@
     var s = readJSON(localStorage, SETTINGS_KEY, {}) || {};
     state.theme = s.theme === 'dark' || s.theme === 'midnight' ? 'dark' : 'light';
     state.style = s.style === 'feed' ? 'feed' : 'bubbles';
+    state.showAvatars = s.avatars !== false;
     state.meName = typeof s.meName === 'string' && s.meName.trim() ? s.meName.trim() : 'You';
     // An earlier build stored a browser-side AI key and a demo transcript.
     // Remove both now that AI runs on the server and no demo is included.
@@ -173,6 +176,7 @@
     writeJSON(localStorage, SETTINGS_KEY, {
       theme: state.theme,
       style: state.style,
+      avatars: state.showAvatars,
       meName: state.meName
     });
   }
@@ -247,6 +251,7 @@
       meName: state.meName,
       meKey: state.meKey || '',
       style: state.style,
+      avatars: state.showAvatars,
       filter: state.filter,
       interactive: true
     };
@@ -305,6 +310,11 @@
     if (els.styleChoices) {
       $$('.style-choice', els.styleChoices).forEach(function (button) {
         button.classList.toggle('is-active', button.getAttribute('data-style-choice') === state.style);
+      });
+    }
+    if (els.avatarChoices) {
+      $$('[data-avatar-choice]', els.avatarChoices).forEach(function (button) {
+        button.classList.toggle('is-active', (button.getAttribute('data-avatar-choice') === 'show') === state.showAvatars);
       });
     }
     if (els.meNameInput) els.meNameInput.value = state.meName;
@@ -513,6 +523,15 @@
       var choice = event.target.closest('[data-style-choice]');
       if (!choice) return;
       state.style = choice.getAttribute('data-style-choice') === 'feed' ? 'feed' : 'bubbles';
+      saveSettings();
+      renderDoc();
+      syncDesignControls();
+    });
+
+    els.avatarChoices.addEventListener('click', function (event) {
+      var choice = event.target.closest('[data-avatar-choice]');
+      if (!choice) return;
+      state.showAvatars = choice.getAttribute('data-avatar-choice') !== 'hide';
       saveSettings();
       renderDoc();
       syncDesignControls();
@@ -1193,6 +1212,7 @@
       meName: state.meName,
       meKey: state.meKey || '',
       style: state.style,
+      avatars: state.showAvatars,
       filter: null,
       interactive: false
     });

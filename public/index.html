@@ -416,6 +416,8 @@
     button.stat:hover { background: color-mix(in srgb, var(--field) 60%, var(--accent-soft)); border-color: var(--line); }
     .stat.is-active { border-color: var(--accent); background: var(--accent-soft); }
     .stat .avatar { width: 22px; height: 22px; font-size: 8.5px; }
+    .overview.no-avatars .avatar { display: none !important; }
+    .overview.no-avatars .stat { padding: 5px 10px; }
     .stat-body { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
     .stat-name { font-size: 11.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .stat-label { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
@@ -939,6 +941,15 @@ perfect, I'll invite Jo"></textarea>
           <button type="button" class="style-choice" data-style-choice="bubbles">Bubbles</button>
           <button type="button" class="style-choice" data-style-choice="feed">Feed</button>
         </div>
+      </div>
+
+      <div class="field">
+        <label>Profile pictures</label>
+        <div class="segmented" id="avatar-choices">
+          <button type="button" data-avatar-choice="show">Show</button>
+          <button type="button" data-avatar-choice="hide">Hide</button>
+        </div>
+        <div class="hint">The lettered circles next to names. Hide them for a cleaner read.</div>
       </div>
 
       <div class="field">
