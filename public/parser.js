@@ -366,6 +366,8 @@
         timeShort: block.clock.short,
         minutes: block.clock.minutes,
         hasMeridiem: block.clock.hasMeridiem,
+        date: block.clock.dayWord || '',
+        dayLabel: splitDateLabel(block.clock.dayWord || ''),
         text: previewResult.text,
         quotes: parsed.quotes,
         preview: previewResult.preview,
@@ -636,7 +638,7 @@
     if (start.hasMeridiem && end.hasMeridiem && start.meridiem === end.meridiem) {
       return start.short + '–' + end.short + ' ' + end.meridiem;
     }
-    return start.label + ' – ' + end.label;
+    return start.label + '–' + end.label;
   }
 
   function isAliasVariant(a, b) {
@@ -801,6 +803,10 @@
       if (message.attachment) attachmentCount++;
       if (message.dayLabel) dayLabels.add(splitDateLabel(message.dayLabel));
     });
+
+    // A conversation that spans more than one day cannot be measured with
+    // clock-only timestamps; showing 30+ hours would be wrong.
+    if (dayLabels.size > 1) durationMinutes = null;
 
     var firstHour = timed.length ? Math.floor(timed[0].minutes / 60) : null;
     var startLabel = startClock ? startClock.label : '';

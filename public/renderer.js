@@ -1,16 +1,26 @@
-/* Chatframe renderer — a plain, readable chat export. */
+/* Chatframe renderer — a quiet, readable chat document. */
 (function (global) {
   'use strict';
 
-  var PALETTE = ['#0a66ff', '#d9622b', '#c73d76', '#138a63', '#7a5af8', '#0b7f95', '#9a7414'];
+  var PALETTE = ['#2f6b57', '#a3522f', '#8a4262', '#3d6c8f', '#6c56a3', '#8a6a22', '#4f6b74'];
 
   var ICONS = {
     'arrow-up-right': '<path d="M7 17 17 7M8 7h9v9"/>',
+    'arrow-left': '<path d="M19 12H5M11 18l-6-6 6-6"/>',
     loader: '<path d="M21 12a9 9 0 1 1-3.5-7.1"/>',
     check: '<path d="m5 12 4.5 4.5L19 7"/>',
     alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>',
     lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
-    link: '<path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1-1"/>'
+    link: '<path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1-1"/>',
+    share: '<path d="M14 4h6v6M20 4l-8.5 8.5"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
+    upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 20h14"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>',
+    printer: '<path d="M6 9V4h12v5"/><rect x="4" y="9" width="16" height="7" rx="2"/><path d="M8 16h8v4H8z"/>',
+    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/>',
+    download: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M5 20h14"/>'
   };
 
   function esc(value) {
@@ -46,8 +56,8 @@
   }
 
   function effectiveMeKey(data, view) {
-    if (typeof view.meKey === 'string') return view.meKey;
-    var me = data.participants.filter(function (p) { return p.isMe; })[0];
+    if (typeof view.meKey === 'string' && view.meKey) return view.meKey;
+    var me = (data.participants || []).filter(function (p) { return p.isMe; })[0];
     return me ? me.key : '';
   }
 
@@ -64,17 +74,18 @@
   function buildContext(data, view) {
     var byKey = new Map();
     var meKey = effectiveMeKey(data, view);
-    data.participants.forEach(function (p, index) {
+    (data.participants || []).forEach(function (p, index) {
       p.color = PALETTE[index % PALETTE.length];
       byKey.set(p.key, p);
     });
+    if (meKey && !byKey.has(meKey)) meKey = '';
     return {
       byKey: byKey,
-      participants: data.participants,
+      participants: data.participants || [],
       meKey: meKey,
       colorFor: function (key) {
         var p = byKey.get(key);
-        return p ? p.color : '#9a9385';
+        return p ? p.color : '#8b8578';
       },
       nameFor: function (key) {
         var p = byKey.get(key);
@@ -93,22 +104,29 @@
       esc(initialsFor(name)) + '</span>';
   }
 
-  function renderStats(data, ctx, view) {
-    return data.participants.map(function (participant) {
+  function messageWord(count) {
+    return n(count) + (count === 1 ? ' message' : ' messages');
+  }
+
+  function renderPeople(data, ctx, view) {
+    var total = (data.stats && data.stats.messageCount) || 0;
+    return ctx.participants.map(function (participant) {
       var name = ctx.nameFor(participant.key);
       var isMe = ctx.isMe(participant.key);
       var count = participant.count || 0;
+      var pct = total ? Math.round((count / total) * 100) : 0;
       var active = view.filter === participant.key;
       var tag = view.interactive ? 'button' : 'div';
       var attrs = view.interactive
-        ? ' type="button" data-filter="' + esc(participant.key) + '" aria-pressed="' + (active ? 'true' : 'false') + '" title="Show ' + esc(name) + ' · ' + n(count) + ' messages"'
+        ? ' type="button" data-filter="' + esc(participant.key) + '" aria-pressed="' + (active ? 'true' : 'false') + '" title="Show ' + esc(name) + ' only"'
         : '';
-      return '<' + tag + ' class="stat' + (active ? ' is-active' : '') + (isMe ? ' is-me' : '') + '" style="--p:' + participant.color + '"' + attrs + '>' +
+      return '<' + tag + ' class="person' + (active ? ' is-active' : '') + '" style="--p:' + participant.color + '"' + attrs + '>' +
           avatar(name, participant.color) +
-          '<span class="stat-body">' +
-            '<span class="stat-name">' + esc(name) + (isMe ? ' <span class="you">(you)</span>' : '') + '</span>' +
-            '<span class="stat-label">' + n(count) + (count === 1 ? ' message' : ' messages') + '</span>' +
+          '<span class="person-main">' +
+            '<span class="person-name">' + esc(name) + (isMe ? ' <span class="you">(you)</span>' : '') + '</span>' +
+            '<span class="person-sub">' + messageWord(count) + '</span>' +
           '</span>' +
+          '<span class="person-count">' + pct + '%</span>' +
         '</' + tag + '>';
     }).join('');
   }
@@ -116,14 +134,14 @@
   function renderSummary(summary, view) {
     var text = String(summary || '');
     if (!view.interactive && !text) return '';
-    var button = view.interactive
-      ? '<button class="btn-link" id="ai-summary-btn" type="button">' + (text ? 'Rewrite with AI' : 'Write with AI') + '</button>'
+    var action = view.interactive
+      ? '<button class="btn-link" id="ai-summary-btn" type="button">' + (text ? 'Rewrite' : 'Write with AI') + '</button>'
       : '';
-    return '<section class="summary">' +
-      '<div class="summary-head"><h2>Overview</h2>' + button + '</div>' +
+    return '<section class="panel panel-summary">' +
+      '<div class="panel-head"><h2>Overview</h2>' + action + '</div>' +
       '<div class="summary-text' + (text ? '' : ' is-empty') + '"' +
         (view.interactive ? ' contenteditable="true" spellcheck="true" role="textbox" aria-label="Chat overview" data-edit="summary"' : '') +
-        ' data-placeholder="' + esc('No overview yet. Click to write one, or use AI.') + '">' + esc(text) + '</div>' +
+        ' data-placeholder="' + esc('Add a short overview, or write one with AI.') + '">' + esc(text) + '</div>' +
     '</section>';
   }
 
@@ -200,7 +218,7 @@
     return '<div class="group context-group' + (view.filter ? ' is-dimmed' : '') + '">' +
       '<span class="avatar context-avatar" aria-hidden="true">?</span>' +
       '<div class="col">' +
-        '<div class="meta"><b>Earlier messages</b><span class="you">no speaker labels in the copy</span></div>' +
+        '<div class="meta"><b>Earlier messages</b><span class="you">no speaker labels</span></div>' +
         bubbles +
         picker +
       '</div>' +
@@ -211,7 +229,7 @@
     var groups = [];
     var last = null;
     var lastGroup = null;
-    data.messages.forEach(function (message) {
+    (data.messages || []).forEach(function (message) {
       if (message.type === 'context') {
         if (lastGroup && lastGroup.kind === 'context') lastGroup.messages.push(message);
         else {
@@ -256,29 +274,49 @@
     return html;
   }
 
+  function renderDetails(data) {
+    var stats = data.stats || {};
+    var messages = stats.totalMessageCount || stats.messageCount || 0;
+    var people = (data.participants || []).length;
+    var facts = [];
+    facts.push(['Messages', n(messages)]);
+    facts.push(['People', n(people)]);
+    if (stats.wordCount) facts.push(['Words', n(stats.wordCount)]);
+    if (stats.rangeLabel) facts.push(['Time', stats.rangeLabel]);
+    if (stats.durationLabel) facts.push(['Length', stats.durationLabel]);
+    if (stats.attachmentCount) facts.push(['Attachments', n(stats.attachmentCount)]);
+    if (stats.screenshotCount) facts.push(['Screenshots', n(stats.screenshotCount)]);
+    return '<section class="panel panel-details">' +
+      '<div class="panel-head"><h2>Details</h2></div>' +
+      '<dl class="facts">' + facts.map(function (fact) {
+        return '<div><dt>' + esc(fact[0]) + '</dt><dd>' + esc(fact[1]) + '</dd></div>';
+      }).join('') + '</dl>' +
+    '</section>';
+  }
+
   function renderSheet(data, view) {
     view = view || {};
     var ctx = buildContext(data, view);
     var participants = data.participants || [];
-    var stats = data.stats;
+    var stats = data.stats || {};
     var title = view.title || 'Conversation';
-    var messages = stats.totalMessageCount || stats.messageCount;
+    var messages = stats.totalMessageCount || stats.messageCount || 0;
+
     var dayLabel = '';
     if (stats.dayLabels && stats.dayLabels.length === 1) dayLabel = stats.dayLabels[0];
     else if (stats.dayLabels && stats.dayLabels.length > 1) dayLabel = stats.dayLabels.length + ' days';
-    else dayLabel = stats.partOfDay || '';
 
-    var meta = [
-      n(messages) + (messages === 1 ? ' message' : ' messages'),
-      participants.length + (participants.length === 1 ? ' participant' : ' participants')
-    ];
+    var meta = [messageWord(messages), participants.length + (participants.length === 1 ? ' person' : ' people')];
     if (dayLabel) meta.push(dayLabel);
     if (stats.rangeLabel) meta.push(stats.rangeLabel);
 
-    var filterText = '';
-    if (view.filter) {
-      filterText = ctx.nameFor(view.filter);
-    }
+    var filterText = view.filter ? ctx.nameFor(view.filter) : '';
+    var filterNote = view.filter && view.interactive
+      ? '<div class="filter-note"><span>Showing <b>' + esc(filterText) + '</b> only.</span><button class="btn-link" id="clear-filter" type="button">Show everyone</button></div>'
+      : '';
+    var transcriptNote = view.filter
+      ? 'Filtered'
+      : messageWord(messages);
 
     var youPicker = '';
     if (view.interactive && participants.length > 1) {
@@ -286,7 +324,7 @@
         return '<option value="' + esc(participant.key) + '"' + (ctx.isMe(participant.key) ? ' selected' : '') + '>' +
           esc(ctx.nameFor(participant.key)) + '</option>';
       }).join('');
-      youPicker = '<div class="you-picker"><label for="you-select">You are</label>' +
+      youPicker = '<div class="you-picker"><label for="you-select">Reading as</label>' +
         '<select id="you-select" class="you-select">' + options + '</select></div>';
     }
 
@@ -295,35 +333,36 @@
       transcript = '<div class="chat-empty">No messages in this conversation.</div>';
     }
 
-    var footerDate = dayLabel && stats.dayLabels && stats.dayLabels.length === 1 ? ' · ' + dayLabel : '';
     var styleClass = (view.style === 'feed' ? ' feed' : '') + (view.avatars === false ? ' no-avatars' : '');
-    var filterNote = view.filter && view.interactive
-      ? '<div class="filter-note">Showing <b>' + esc(filterText) + '</b> only. <button class="btn-link" id="clear-filter" type="button">Show everyone</button></div>'
-      : '';
-    var headSide = '';
-    if (!view.interactive) headSide += '<span class="mode-badge">Read-only</span>';
-    if (youPicker) headSide += youPicker;
+    var people = renderPeople(data, ctx, view);
 
     return '<div class="overview' + styleClass + '" id="sheet">' +
-      '<div class="conversation-window">' +
-        '<header class="conversation-head">' +
-          '<div class="conversation-head-main">' +
-            '<div class="kicker">' + esc(data.sourceLabel) + '</div>' +
-            '<h1 class="overview-title"' +
-              (view.interactive ? ' contenteditable="true" spellcheck="false" role="textbox" aria-label="Conversation title" data-edit="title"' : '') +
-              '>' + esc(title) + '</h1>' +
-            '<p class="overview-sub">' + esc(meta.join(' · ')) + '</p>' +
-          '</div>' +
-          (headSide ? '<div class="conversation-head-side">' + headSide + '</div>' : '') +
-        '</header>' +
-        '<section class="stats" aria-label="Participants">' + renderStats(data, ctx, view) + '</section>' +
-        filterNote +
-        renderSummary(view.summary, view) +
-        '<section class="chat-body" aria-label="Conversation">' + transcript + '</section>' +
+      '<header class="sheet-head">' +
+        '<p class="eyebrow">' + esc(data.sourceLabel || 'Copied chat') + ' chat</p>' +
+        '<h1 class="sheet-title"' +
+          (view.interactive ? ' contenteditable="true" spellcheck="false" role="textbox" aria-label="Conversation title" data-edit="title"' : '') +
+          '>' + esc(title) + '</h1>' +
+        '<p class="sheet-meta">' + esc(meta.join(' · ')) + '</p>' +
+      '</header>' +
+      '<div class="sheet-grid">' +
+        '<main class="transcript-card">' +
+          '<div class="transcript-head"><h2>Conversation</h2><span class="transcript-note">' + esc(transcriptNote) + '</span></div>' +
+          filterNote +
+          '<section class="chat-body" aria-label="Conversation">' + transcript + '</section>' +
+        '</main>' +
+        '<aside class="sheet-aside">' +
+          renderSummary(view.summary, view) +
+          (participants.length
+            ? '<section class="panel panel-people">' +
+                '<div class="panel-head"><h2>People</h2><span>' + participants.length + (participants.length === 1 ? ' person' : ' people') + '</span></div>' +
+                '<div class="people">' + people + '</div>' +
+                youPicker +
+              '</section>'
+            : '') +
+          renderDetails(data) +
+        '</aside>' +
       '</div>' +
-      '<footer class="overview-foot">' + esc(data.sourceLabel) + ' conversation' + esc(footerDate) + ' · Made with Chatframe' +
-        '<span class="ai-disclaimer"> · This site is fully AI-coded.</span>' +
-      '</footer>' +
+      '<footer class="sheet-foot">Made with Chatframe</footer>' +
     '</div>';
   }
 

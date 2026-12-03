@@ -10,8 +10,11 @@
   var SESSION_KEY = 'chatframe.session.v3';
   var LEGACY_SESSION_KEY = 'chatframe.session.v2';
   var OLD_SESSION_KEYS = ['chatframe.session.v1'];
-  var PBKDF2_ITERATIONS = 210000;
+  var PBKDF2_ITERATIONS = 600000;
   var AI_TIMEOUT_MS = 65000;
+  var AI_PARSE_TIMEOUT_MS = 95000;
+  var MAX_RAW_CHARS = 200000;
+  var appCssPromise = null;
 
   var state = {
     view: 'doc',
@@ -61,6 +64,7 @@
     els.importView = $('#import-view');
     els.importBack = $('#import-back');
     els.docActions = $('#doc-actions');
+    els.themeBtn = $('#theme-btn');
     els.designBtn = $('#design-btn');
     els.exportBtn = $('#export-btn');
     els.newBtn = $('#new-btn');
@@ -188,6 +192,10 @@
       var bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
       if (bg) meta.setAttribute('content', bg);
     }
+    if (els.themeBtn) {
+      setIcon($('[data-icon]', els.themeBtn), state.theme === 'dark' ? 'sun' : 'moon');
+      els.themeBtn.setAttribute('aria-label', state.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
+    }
     syncThemeControls();
   }
 
@@ -282,7 +290,7 @@
     els.docActions.hidden = true;
     els.importBack.hidden = !state.data;
     els.importMe.value = state.meName;
-    document.title = 'New overview · Chatframe';
+    document.title = 'New chat · Chatframe';
     updateImportUI();
     window.scrollTo(0, 0);
     var shouldFocus = !options || options.focus !== false;
@@ -366,6 +374,12 @@
 
   function bindEvents() {
     els.newBtn.addEventListener('click', showImport);
+    els.themeBtn.addEventListener('click', function () {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      applyTheme();
+      saveSettings();
+      syncDesignControls();
+    });
     els.brandLink.addEventListener('click', function (event) {
       event.preventDefault();
       if (state.view === 'import') {
@@ -665,7 +679,7 @@
 
   async function requestAIParse(raw, meName) {
     var controller = new AbortController();
-    var timer = setTimeout(function () { controller.abort(); }, 95000);
+    var timer = setTimeout(function () { controller.abort(); }, AI_PARSE_TIMEOUT_MS);
     var response;
     try {
       response = await fetch('/api/ai/parse', {
@@ -678,7 +692,7 @@
       if (err && err.name === 'AbortError') {
         throw new Error('The AI took too long to read this chat. Try a shorter section.');
       }
-      throw new Error('Could not reach the Chatframe server. Start it with node server.js and open the app on localhost.');
+      throw new Error('Could not reach the Chatframe server. Start it with npm start and open the app on localhost.');
     } finally {
       clearTimeout(timer);
     }
@@ -744,10 +758,10 @@
 
   function applyOverview(parsed, title, summary, meName, raw) {
     state.data = parsed;
-    state.title = title || defaultTitle(parsed, meName);
-    state.summary = summary || '';
     state.meName = meName;
     state.meKey = inferMeKey(parsed, meName);
+    state.title = title || defaultTitle(parsed, meName, state.meKey);
+    state.summary = summary || '';
     state.raw = raw;
     state.filter = null;
     state.importing = false;
@@ -759,6 +773,10 @@
   async function createOverview() {
     if (state.importing) return;
     var raw = els.rawInput.value.trim();
+    if (raw.length > MAX_RAW_CHARS) {
+      raw = raw.slice(0, MAX_RAW_CHARS);
+      showToast('That export was very long. Only the first ' + new Intl.NumberFormat('en-US').format(MAX_RAW_CHARS) + ' characters were used.');
+    }
     if (!raw) {
       els.rawInput.focus();
       return;
@@ -810,7 +828,7 @@
     }
 
     setImportBusy(false);
-    applyOverview(parsed, defaultTitle(parsed, meName), '', meName, raw);
+    applyOverview(parsed, '', '', meName, raw);
     var count = parsed.stats.totalMessageCount || parsed.stats.messageCount;
     if (aiError) {
       showToast('AI couldn’t rebuild this one — used the built-in parser instead.', 'error');
@@ -819,10 +837,13 @@
     }
   }
 
-  function defaultTitle(data, meName) {
+  function defaultTitle(data, meName, meKey) {
     var participants = data.participants || [];
     if (participants.length === 2) {
-      var other = participants.filter(function (p) { return !p.isMe; })[0] || participants[1] || participants[0];
+      var other = participants.filter(function (p) {
+        return meKey ? p.key !== meKey : !p.isMe;
+      })[0];
+      if (!other) other = participants[1] || participants[0];
       var name = other && !other.isMe ? capitalize(other.name) : meName;
       if (name) return 'Chat with ' + name;
     }
@@ -839,6 +860,10 @@
 
   function setRawText(text) {
     if (!text) return;
+    if (text.length > MAX_RAW_CHARS) {
+      text = text.slice(0, MAX_RAW_CHARS);
+      showToast('That file was very large. Only the first ' + new Intl.NumberFormat('en-US').format(MAX_RAW_CHARS) + ' characters were kept.');
+    }
     els.rawInput.value = text;
     updateDetection();
     els.rawInput.focus();
@@ -984,7 +1009,7 @@
       if (err && err.name === 'AbortError') {
         throw new Error('The AI request took too long. Try again in a moment.');
       }
-      throw new Error('Could not reach the Chatframe server. Start it with node server.js and open the app on localhost.');
+      throw new Error('Could not reach the Chatframe server. Start it with npm start and open the app on localhost.');
     } finally {
       clearTimeout(timer);
     }
@@ -1124,7 +1149,7 @@
     if (isLink && unavailable) {
       els.shareServerNote.hidden = false;
       els.shareServerNote.innerHTML = state.backend === false
-        ? '<strong>The Chatframe server is not running.</strong> Start it with <code>node server.js</code> and open <code>http://localhost:3000</code>. The offline file still works.'
+        ? '<strong>The Chatframe server is not running.</strong> Start it with <code>npm start</code> and open <code>http://localhost:3000</code>. The offline file still works.'
         : '<strong>Share storage is not configured on this deployment.</strong> Connect a private Vercel Blob store to the project, or use the offline file.';
     } else {
       els.shareServerNote.hidden = true;
@@ -1238,15 +1263,18 @@
     els.shareResult.hidden = true;
 
     try {
-      var sheet = renderExportSheet();
-      var html = buildOpenViewer(sheet);
       var response = await fetch('/api/shares', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
           title: state.title,
-          html: html,
+          summary: state.summary,
+          data: state.data,
           theme: state.theme,
+          style: state.style,
+          avatars: state.showAvatars,
+          meName: state.meName,
+          meKey: state.meKey || '',
           password: password,
           hint: els.exportHint.value.trim()
         })
@@ -1292,10 +1320,11 @@
       els.shareUrl.focus();
       els.shareUrl.select();
       try {
-        if (document.execCommand) document.execCommand('copy');
-        finish();
+        var copied = document.execCommand && document.execCommand('copy');
+        if (copied) finish();
+        else showToast('Copy the link manually.', 'error');
       } catch (err) {
-        /* ignore */
+        showToast('Copy the link manually.', 'error');
       }
     };
     if (navigator.clipboard && window.isSecureContext) {
@@ -1303,6 +1332,20 @@
     } else {
       fallback();
     }
+  }
+
+  function loadAppCss() {
+    if (appCssPromise) return appCssPromise;
+    appCssPromise = fetch('app.css', { headers: { Accept: 'text/css' } })
+      .then(function (response) {
+        if (!response.ok) throw new Error('Could not load the page styles for the export.');
+        return response.text();
+      })
+      .catch(function (error) {
+        appCssPromise = null;
+        throw error;
+      });
+    return appCssPromise;
   }
 
   async function downloadOverview() {
@@ -1318,16 +1361,17 @@
     els.exportError.textContent = '';
 
     try {
+      var css = await loadAppCss();
       var sheet = renderExportSheet();
 
       var fileName;
       var fileHtml;
       if (locked) {
         var encrypted = await encryptPayload({ title: state.title, html: sheet }, password);
-        fileHtml = buildProtectedViewer(encrypted, els.exportHint.value.trim());
+        fileHtml = buildProtectedViewer(encrypted, els.exportHint.value.trim(), css);
         fileName = 'protected-overview.html';
       } else {
-        fileHtml = buildOpenViewer(sheet);
+        fileHtml = buildOpenViewer(sheet, css);
         fileName = slugify(state.title) + '.html';
       }
 
@@ -1357,7 +1401,7 @@
     return blob.size;
   }
 
-  function exportHead(title) {
+  function exportHead(title, css) {
     return '<!doctype html>\n<html lang="en" data-theme="' + state.theme + '">\n<head>\n' +
       '<meta charset="utf-8">\n' +
       '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
@@ -1365,12 +1409,12 @@
       '<meta name="referrer" content="no-referrer">\n' +
       '<meta name="generator" content="Chatframe">\n' +
       '<title>' + ChatRenderer.escape(title) + '</title>\n' +
-      '<style>\n' + document.getElementById('app-css').textContent + '\n</style>\n' +
+      '<style>\n' + css + '\n</style>\n' +
       '</head>\n';
   }
 
-  function buildOpenViewer(sheet) {
-    return exportHead(state.title + ' — Chatframe') +
+  function buildOpenViewer(sheet, css) {
+    return exportHead(state.title + ' — Chatframe', css) +
       '<body class="export-body">\n' + sheet + '\n</body>\n</html>';
   }
 
@@ -1380,7 +1424,7 @@
       '<path d="M6.6 9.2h10.8M6.6 13h6.9" stroke="var(--accent)" stroke-width="1.7" stroke-linecap="round"/></svg></span>';
   }
 
-  function buildProtectedViewer(payload, hint) {
+  function buildProtectedViewer(payload, hint, css) {
     var hintHTML = hint
       ? '<p class="gate-hint"><strong>Hint:</strong> ' + ChatRenderer.escape(hint) + '</p>'
       : '<p class="gate-hint">This file is encrypted with a password chosen by the sender.</p>';
@@ -1417,7 +1461,7 @@
     try {
       var material = await crypto.subtle.importKey('raw', new TextEncoder().encode(input.value), { name: 'PBKDF2' }, false, ['deriveKey']);
       var key = await crypto.subtle.deriveKey(
-        { name: 'PBKDF2', salt: bytes(payload.salt), iterations: 210000, hash: 'SHA-256' },
+        { name: 'PBKDF2', salt: bytes(payload.salt), iterations: 600000, hash: 'SHA-256' },
         material,
         { name: 'AES-GCM', length: 256 },
         false,
@@ -1442,7 +1486,7 @@
 })();
 `;
 
-    return exportHead('Protected overview') +
+    return exportHead('Protected overview', css) +
       '<body class="export-body">\n' +
       '<div id="protected-content" hidden></div>\n' +
       '<div class="gate" id="gate">\n' +
@@ -1452,7 +1496,7 @@
           '<h1>This overview is locked.</h1>\n' +
           '<p class="gate-lede">Enter the password to open it. Nothing is revealed until then.</p>\n' +
           '<form id="unlock-form" novalidate>\n' +
-            '<input class="input" id="gate-password" type="password" placeholder="Password" autocomplete="current-password" required>\n' +
+            '<input class="input" id="gate-password" type="password" placeholder="Password" maxlength="200" autocomplete="current-password" required>\n' +
             '<button class="btn btn-primary" type="submit">Unlock overview</button>\n' +
           '</form>\n' +
           '<p class="gate-error" id="gate-error" role="alert"></p>\n' +

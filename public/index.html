@@ -4,813 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Paste a raw chat export and turn it into a clean, readable conversation.">
-  <meta name="theme-color" content="#e8ecf2">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23101828'/%3E%3Cpath d='M8 9h16v11h-7l-5 4v-4H8V9Z' fill='%23ffffff'/%3E%3Cpath d='M11 13h10M11 16.5h6' stroke='%230a66ff' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E">
-  <title>Chatframe — raw chat in, readable chat out</title>
-  <style id="app-css">
-    :root {
-      --bg: #e8ecf2;
-      --card: #ffffff;
-      --surface-soft: #f5f7fa;
-      --ink: #101828;
-      --muted: #5f6877;
-      --line: #e3e8ef;
-      --line-strong: #cdd5e0;
-      --field: #f4f6f9;
-      --accent: #0a66ff;
-      --accent-hover: #0050d0;
-      --accent-soft: #eaf1ff;
-      --bubble: #f1f4f9;
-      --quote: rgba(16, 24, 40, .06);
-      --danger: #d92d20;
-      --success: #087443;
-      --warning: #b54708;
-      --shadow: 0 1px 2px rgba(16, 24, 40, .04);
-      --shadow-window: 0 1px 2px rgba(16, 24, 40, .04), 0 24px 60px -36px rgba(16, 24, 40, .28);
-      --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    }
-    html[data-theme="dark"] {
-      --bg: #0b0f14;
-      --card: #141a21;
-      --surface-soft: #19212a;
-      --ink: #e8eef6;
-      --muted: #8fa0b5;
-      --line: #24303c;
-      --line-strong: #354454;
-      --field: #1a222c;
-      --accent: #2f6feb;
-      --accent-hover: #4a82f2;
-      --accent-soft: #162947;
-      --bubble: #1d2733;
-      --quote: rgba(255, 255, 255, .07);
-      --danger: #ff8a80;
-      --success: #5cd6a0;
-      --warning: #f5b45c;
-      --shadow: 0 1px 2px rgba(0, 0, 0, .35);
-      --shadow-window: 0 1px 2px rgba(0, 0, 0, .35), 0 24px 70px -30px rgba(0, 0, 0, .8);
-      color-scheme: dark;
-    }
-
-    *, *::before, *::after { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      background: var(--bg);
-      color: var(--ink);
-      font-family: var(--font);
-      font-size: 15px;
-      line-height: 1.45;
-      -webkit-font-smoothing: antialiased;
-    }
-    [hidden] { display: none !important; }
-    ::selection { background: var(--accent); color: #fff; }
-    h1, h2, h3, p { margin: 0; }
-    a { color: inherit; }
-    button { font: inherit; color: inherit; cursor: pointer; }
-    input, textarea, select { font: inherit; color: inherit; }
-    svg { display: block; }
-    .icon { flex: none; }
-    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
-    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-    /* Chrome */
-    .topbar {
-      position: sticky;
-      top: 0;
-      z-index: 30;
-      background: color-mix(in srgb, var(--bg) 86%, transparent);
-      -webkit-backdrop-filter: saturate(180%) blur(14px);
-      backdrop-filter: saturate(180%) blur(14px);
-      border-bottom: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
-    }
-    .topbar-inner {
-      max-width: 1000px;
-      height: 60px;
-      margin: 0 auto;
-      padding: 0 20px;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 9px;
-      text-decoration: none;
-      color: var(--ink);
-      font-size: 14.5px;
-      font-weight: 680;
-      letter-spacing: -.02em;
-      white-space: nowrap;
-    }
-    .brand-mark {
-      width: 26px;
-      height: 26px;
-      border-radius: 8px;
-      background: var(--ink);
-      color: var(--card);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex: none;
-    }
-    .brand-mark svg { width: 16px; height: 16px; }
-    .brand-word { line-height: 1; }
-    .topbar-actions {
-      margin-left: auto;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-    .topbar-actions .btn { height: 33px; padding: 0 12px; font-size: 12.5px; }
-    .topbar-actions .btn-primary { border-radius: 999px; padding: 0 15px; }
-
-    .wrap {
-      max-width: 980px;
-      margin: 0 auto;
-      padding: 40px 20px 88px;
-    }
-    .app-main { min-height: calc(100vh - 60px); }
-
-    /* Buttons + fields */
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      height: 35px;
-      padding: 0 14px;
-      border: 1px solid var(--line-strong);
-      border-radius: 10px;
-      background: var(--card);
-      color: var(--ink);
-      font-size: 12.5px;
-      font-weight: 600;
-      line-height: 1;
-      white-space: nowrap;
-      text-decoration: none;
-      transition: background .13s ease, border-color .13s ease, color .13s ease, opacity .13s ease;
-    }
-    .btn:hover { background: var(--field); border-color: var(--muted); }
-    .btn:disabled { opacity: .5; pointer-events: none; }
-    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
-    .btn-ghost { background: transparent; border-color: transparent; color: var(--muted); }
-    .btn-ghost:hover { background: color-mix(in srgb, var(--card) 70%, transparent); border-color: var(--line); color: var(--ink); }
-    .btn-link { border: 0; padding: 0; height: auto; background: none; color: var(--accent); font-size: 12px; font-weight: 650; }
-    .btn-link:hover { text-decoration: underline; }
-    .btn-link:disabled { opacity: .5; pointer-events: none; }
-    .btn .icon { width: 14px; height: 14px; }
-    .btn.is-loading .icon { animation: spin 1s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    .input {
-      width: 100%;
-      height: 39px;
-      padding: 0 11px;
-      border: 1px solid transparent;
-      border-radius: 10px;
-      background: var(--field);
-      color: var(--ink);
-      font-size: 13px;
-      outline: none;
-      transition: border-color .13s ease, box-shadow .13s ease, background .13s ease;
-    }
-    .input::placeholder { color: var(--muted); opacity: .8; }
-    .input:focus { background: var(--card); border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
-    .input:disabled { opacity: .55; cursor: not-allowed; }
-    textarea.input { height: auto; padding: 10px 11px; resize: vertical; }
-    select.input { appearance: none; padding-right: 30px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 16px) 17px, calc(100% - 11px) 17px; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; }
-    select.input:disabled { opacity: .55; cursor: not-allowed; }
-    .form-error { margin: 0 0 10px; color: var(--danger); font-size: 12px; }
-    .form-error:empty { display: none; }
-
-    /* Import */
-    .page-head { margin-bottom: 24px; }
-    .page-head h1 { font-size: 30px; font-weight: 720; letter-spacing: -.03em; line-height: 1.12; margin-bottom: 8px; }
-    .page-head p { max-width: 620px; color: var(--muted); font-size: 14px; line-height: 1.55; }
-    .back-link {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      margin-bottom: 16px;
-      padding: 0;
-      border: 0;
-      background: none;
-      color: var(--muted);
-      font-size: 12.5px;
-    }
-    .back-link:hover { color: var(--ink); }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 20px;
-      box-shadow: var(--shadow-window);
-    }
-    .import-card { padding: 0; overflow: hidden; }
-    .import-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      margin: 0;
-      padding: 14px 20px;
-      border-bottom: 1px solid var(--line);
-      background: color-mix(in srgb, var(--surface-soft) 72%, var(--card));
-    }
-    .import-head-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
-    .import-head label { font-size: 12.5px; font-weight: 650; }
-    .window-dots { display: inline-flex; gap: 4px; flex: none; }
-    .window-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line-strong); }
-    .window-dots i:first-child { background: var(--accent); opacity: .8; }
-    .import-body { padding: 18px 20px 20px; }
-    .detect { color: var(--muted); font-size: 11px; }
-    .detect.is-ok { color: var(--success); }
-    .detect.is-unknown { color: var(--warning); }
-    .paste-well {
-      border: 1px solid transparent;
-      border-radius: 14px;
-      background: var(--field);
-      overflow: hidden;
-      transition: border-color .13s ease, box-shadow .13s ease, background .13s ease;
-    }
-    .paste-well:focus-within { background: var(--card); border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
-    .paste-well.is-dragging { border-color: var(--accent); background: var(--accent-soft); }
-    .paste-well textarea {
-      display: block;
-      width: 100%;
-      min-height: 300px;
-      padding: 15px 15px 6px;
-      border: 0;
-      outline: 0;
-      resize: vertical;
-      background: transparent;
-      color: var(--ink);
-      font-family: var(--mono);
-      font-size: 11.5px;
-      line-height: 1.65;
-    }
-    .paste-well textarea::placeholder { color: var(--muted); opacity: .72; }
-    .paste-well textarea:disabled { opacity: .65; }
-    .paste-meta {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 8px 15px 11px;
-      color: var(--muted);
-      font-size: 10.5px;
-    }
-    .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
-    .field-mini label { display: block; margin-bottom: 5px; color: var(--muted); font-size: 11px; }
-    .field-mini .input { height: 37px; font-size: 12.5px; }
-    .use-ai-row {
-      display: flex;
-      align-items: flex-start;
-      gap: 9px;
-      margin-top: 14px;
-      padding-top: 14px;
-      border-top: 1px solid var(--line);
-      cursor: pointer;
-    }
-    .use-ai-row input[type="checkbox"] {
-      width: 16px;
-      height: 16px;
-      margin: 1px 0 0;
-      flex: none;
-      accent-color: var(--accent);
-      cursor: pointer;
-    }
-    .use-ai-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-    .use-ai-copy strong { font-size: 12px; font-weight: 650; }
-    .use-ai-copy span { color: var(--muted); font-size: 11px; line-height: 1.45; }
-    .use-ai-row.is-disabled { opacity: .62; cursor: not-allowed; }
-    .use-ai-row.is-disabled input { cursor: not-allowed; }
-    .import-status { display: flex; align-items: center; gap: 7px; margin-top: 10px; color: var(--muted); font-size: 11.5px; }
-    .status-dot {
-      width: 12px;
-      height: 12px;
-      flex: none;
-      border: 2px solid var(--line);
-      border-top-color: var(--accent);
-      border-radius: 50%;
-      animation: spin .8s linear infinite;
-    }
-    .actions { display: flex; gap: 8px; margin-top: 15px; }
-    .actions .btn { height: 39px; }
-    .actions .btn-primary { flex: 1; font-size: 13px; }
-    .fine { margin-top: 12px; color: var(--muted); font-size: 11px; line-height: 1.5; }
-    .fine + .fine { margin-top: 4px; }
-    .import-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; color: var(--muted); font-size: 12px; }
-    .import-bottom .btn-link { font-size: 12px; }
-
-    /* Overview */
-    .overview { max-width: 860px; margin: 0 auto; padding: 30px 20px 76px; }
-    .conversation-window {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 22px;
-      overflow: hidden;
-      box-shadow: var(--shadow-window);
-    }
-    .conversation-head {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 18px;
-      padding: 22px 24px 17px;
-      border-bottom: 1px solid var(--line);
-    }
-    .conversation-head-main { min-width: 0; flex: 1; }
-    .kicker { color: var(--accent); font-size: 10.5px; font-weight: 720; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px; }
-    .overview-title {
-      max-width: 620px;
-      font-size: 23px;
-      font-weight: 720;
-      letter-spacing: -.025em;
-      line-height: 1.22;
-      outline: none;
-      border-radius: 4px;
-    }
-    .overview-title[contenteditable="true"] { cursor: text; }
-    .overview-title:focus { box-shadow: 0 1px 0 var(--line-strong); }
-    .overview-sub { margin-top: 5px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
-    .conversation-head-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
-    .mode-badge {
-      display: inline-flex;
-      align-items: center;
-      height: 24px;
-      padding: 0 9px;
-      border-radius: 999px;
-      background: var(--field);
-      color: var(--muted);
-      font-size: 10px;
-      font-weight: 650;
-      letter-spacing: .02em;
-    }
-    .you-picker { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 10.5px; }
-    .you-select {
-      height: 30px;
-      padding: 0 27px 0 9px;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      background: var(--field);
-      color: var(--ink);
-      font-size: 11px;
-      appearance: none;
-      background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-      background-position: calc(100% - 13px) 13px, calc(100% - 8px) 13px;
-      background-size: 4px 4px, 4px 4px;
-      background-repeat: no-repeat;
-    }
-    .you-select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent); }
-    .filter-note { padding: 9px 24px; border-bottom: 1px solid var(--line); background: var(--accent-soft); color: var(--muted); font-size: 11.5px; }
-    .filter-note b { color: var(--ink); font-weight: 650; }
-    .filter-note button { margin-left: 5px; }
-
-    .summary {
-      margin: 0;
-      padding: 14px 24px;
-      border-bottom: 1px solid var(--line);
-      background: color-mix(in srgb, var(--surface-soft) 68%, var(--card));
-    }
-    .summary-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 5px; }
-    .summary-head h2 { font-size: 10.5px; font-weight: 720; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-    .summary-text {
-      color: var(--ink);
-      font-size: 13.5px;
-      line-height: 1.58;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      outline: none;
-      min-height: 21px;
-      border-radius: 4px;
-    }
-    .summary-text[contenteditable="true"]:hover { background: color-mix(in srgb, var(--card) 70%, transparent); }
-    .summary-text:focus { background: var(--card); box-shadow: 0 0 0 3px var(--card); }
-    .summary-text.is-empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
-
-    .stats {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      padding: 12px 24px;
-      border-bottom: 1px solid var(--line);
-    }
-    .stat {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      width: auto;
-      padding: 4px 10px 4px 4px;
-      border: 1px solid transparent;
-      border-radius: 999px;
-      background: var(--field);
-      color: var(--ink);
-      text-align: left;
-      box-shadow: none;
-      transition: background .13s ease, border-color .13s ease;
-    }
-    button.stat:hover { background: color-mix(in srgb, var(--field) 60%, var(--accent-soft)); border-color: var(--line); }
-    .stat.is-active { border-color: var(--accent); background: var(--accent-soft); }
-    .stat .avatar { width: 22px; height: 22px; font-size: 8.5px; }
-    .overview.no-avatars .avatar { display: none !important; }
-    .overview.no-avatars .stat { padding: 5px 10px; }
-    .stat-body { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
-    .stat-name { font-size: 11.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .stat-label { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
-    .you { color: var(--muted); font-size: 9.5px; font-weight: 500; }
-    .avatar {
-      width: 28px;
-      height: 28px;
-      flex: none;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: 50%;
-      background: var(--p, var(--muted));
-      color: #fff;
-      font-size: 10px;
-      font-weight: 700;
-      line-height: 1;
-      text-transform: uppercase;
-    }
-
-    .chat-body { padding: 20px 24px 26px; }
-    .chat-date {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin: 7px 0 18px;
-      color: var(--muted);
-      font-size: 10.5px;
-      text-align: center;
-    }
-    .chat-date::before, .chat-date::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-    .context-note {
-      margin-bottom: 14px;
-      padding: 10px 12px;
-      border: 1px solid var(--line);
-      border-radius: 9px;
-      background: var(--field);
-    }
-    .context-label { margin-bottom: 4px; color: var(--muted); font-size: 10.5px; }
-    .context-text { color: var(--muted); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .context-group { max-width: 92%; }
-    .context-avatar {
-      background: var(--field);
-      color: var(--muted);
-      border: 1px dashed var(--line-strong);
-      font-size: 11px;
-    }
-    .context-group .meta b { color: var(--muted); font-weight: 650; }
-    .context-bubble { background: var(--field); color: var(--muted); font-size: 13px; }
-    .context-assign { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 10.5px; }
-    .context-select { height: 27px; font-size: 10.5px; }
-    .group.is-dimmed, .context-note.is-dimmed, .system.is-dimmed { opacity: .25; }
-    .group {
-      display: flex;
-      align-items: flex-start;
-      gap: 8px;
-      max-width: 78%;
-      margin-bottom: 12px;
-      transition: opacity .15s ease;
-    }
-    .group.me { margin-left: auto; flex-direction: row-reverse; }
-    .group .avatar { width: 30px; height: 30px; margin-top: 0; font-size: 10px; }
-    .group.me .avatar { display: none; }
-    .col { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
-    .group.me .col { align-items: flex-end; }
-    .meta { display: flex; align-items: baseline; gap: 5px; color: var(--muted); font-size: 10.5px; line-height: 1.25; margin: 0 4px 2px; white-space: nowrap; }
-    .meta b { color: var(--ink); font-size: 11.5px; font-weight: 650; }
-    .group.me .meta b { color: var(--ink); }
-    .meta time { font-size: 10px; }
-    .bubble {
-      width: fit-content;
-      max-width: 100%;
-      padding: 9px 13px;
-      border: 0;
-      border-radius: 18px 18px 18px 6px;
-      background: var(--bubble);
-      color: var(--ink);
-      font-size: 14px;
-      line-height: 1.46;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-    }
-    .group.me .bubble { background: var(--accent); color: #fff; border-radius: 18px 18px 6px 18px; }
-    .bubble + .bubble { margin-top: 2px; }
-    .bubble-text { white-space: pre-wrap; }
-    .reply {
-      margin: 0 0 6px;
-      padding: 5px 9px;
-      border-left: 2px solid var(--q, var(--muted));
-      border-radius: 6px;
-      background: var(--quote);
-      color: var(--muted);
-      font-size: 11.5px;
-      line-height: 1.4;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-    }
-    .reply b { display: block; margin-bottom: 1px; color: var(--q, var(--muted)); font-size: 10.5px; font-weight: 650; }
-    .group.me .reply { background: rgba(255,255,255,.16); color: rgba(255,255,255,.86); border-left-color: rgba(255,255,255,.5); }
-    .group.me .reply b { color: #fff; }
-    .link-card {
-      display: block;
-      margin: 1px 0 6px;
-      padding: 7px 9px;
-      border: 1px solid var(--line);
-      border-radius: 9px;
-      background: var(--card);
-      color: var(--ink);
-      font-size: 11.5px;
-      line-height: 1.35;
-      text-decoration: none;
-    }
-    .link-card b { display: block; font-weight: 650; }
-    .link-card small { color: var(--muted); font-size: 10px; }
-    .group.me .link-card { border-color: rgba(255,255,255,.3); }
-    .attachment {
-      display: inline-block;
-      margin-top: 4px;
-      padding: 4px 8px;
-      border: 1px dashed var(--line-strong);
-      border-radius: 6px;
-      color: var(--muted);
-      font-size: 10.5px;
-    }
-    .group.me .attachment { border-color: rgba(255,255,255,.35); color: rgba(255,255,255,.78); }
-    .system { display: flex; justify-content: center; margin: 14px 0; color: var(--muted); font-size: 10.5px; text-align: center; }
-    .system span { padding: 4px 10px; border: 0; border-radius: 999px; background: var(--field); }
-    .overview.feed .group.me { margin-left: 0; flex-direction: row; }
-    .overview.feed .group.me .col { align-items: flex-start; }
-    .overview.feed .group.me .avatar { display: inline-flex; }
-    .overview.feed .group { max-width: 92%; }
-    .chat-empty { color: var(--muted); font-size: 13px; padding: 10px 0 16px; }
-
-    .overview-foot { margin-top: 18px; padding-top: 0; border-top: 0; color: var(--muted); font-size: 10.5px; text-align: center; }
-    .ai-disclaimer { color: var(--muted); font-size: 10px; opacity: .8; }
-
-    /* Modals */
-    dialog.modal {
-      width: min(470px, calc(100vw - 24px));
-      max-height: calc(100dvh - 24px);
-      padding: 0;
-      border: 0;
-      background: transparent;
-      color: var(--ink);
-    }
-    dialog.modal::backdrop { background: rgba(8, 12, 20, .5); }
-    .modal-card {
-      max-height: calc(100dvh - 24px);
-      overflow: auto;
-      padding: 22px;
-      border: 1px solid var(--line);
-      border-radius: 20px;
-      background: var(--card);
-      box-shadow: 0 24px 70px rgba(8, 12, 20, .26);
-    }
-    .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
-    .modal-head h2 { font-size: 19px; font-weight: 720; letter-spacing: -.02em; }
-    .modal-head p { margin-top: 3px; color: var(--muted); font-size: 12px; }
-    .close {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 29px;
-      height: 29px;
-      flex: none;
-      padding: 0;
-      border: 0;
-      border-radius: 999px;
-      background: var(--field);
-      color: var(--muted);
-      font-size: 19px;
-      line-height: 1;
-    }
-    .close:hover { background: var(--line); color: var(--ink); }
-    .field { margin-bottom: 14px; }
-    .field > label { display: block; margin-bottom: 6px; color: var(--muted); font-size: 11.5px; }
-    .field .hint { margin-top: 4px; color: var(--muted); font-size: 10.5px; line-height: 1.45; }
-    .segmented { display: flex; gap: 3px; padding: 3px; border: 1px solid transparent; border-radius: 11px; background: var(--field); overflow: hidden; }
-    .segmented button {
-      flex: 1;
-      height: 31px;
-      padding: 0 8px;
-      border: 0;
-      border-radius: 8px;
-      background: transparent;
-      color: var(--muted);
-      font-size: 12px;
-      font-weight: 600;
-    }
-    .segmented button:hover { color: var(--ink); }
-    .segmented button.is-active { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(16, 24, 40, .12); }
-    .modal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; margin-top: 19px; flex-wrap: wrap; }
-    .modal-actions.between { justify-content: space-between; }
-    .modal-note { margin-top: 10px; color: var(--muted); font-size: 10.5px; line-height: 1.45; text-align: center; }
-    .modal-fineprint { color: var(--muted); font-size: 10.5px; }
-    .check-row {
-      display: flex;
-      align-items: flex-start;
-      gap: 9px;
-      margin-top: 4px;
-      padding: 12px 0;
-      border-top: 1px solid var(--line);
-      cursor: pointer;
-    }
-    .check-row input[type="checkbox"] { width: 16px; height: 16px; margin: 1px 0 0; flex: none; accent-color: var(--accent); }
-    .check-copy { display: flex; flex-direction: column; gap: 1px; }
-    .check-copy strong { font-size: 12px; font-weight: 650; }
-    .check-copy span { color: var(--muted); font-size: 11px; line-height: 1.4; }
-    .lock-fields { padding-top: 2px; }
-    .lock-fields .field { margin-bottom: 10px; }
-    .lock-fields .field:last-of-type { margin-bottom: 6px; }
-
-    .tabs { display: flex; gap: 16px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
-    .share-tab {
-      padding: 0 1px 10px;
-      border: 0;
-      border-bottom: 2px solid transparent;
-      background: transparent;
-      color: var(--muted);
-      font-size: 12.5px;
-      font-weight: 600;
-    }
-    .share-tab:hover { color: var(--ink); }
-    .share-tab.is-active { color: var(--ink); border-bottom-color: var(--accent); }
-    .share-tab:disabled { opacity: .45; cursor: not-allowed; }
-    .share-target {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      padding: 11px 12px;
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      background: var(--field);
-    }
-    .share-target > div { min-width: 0; flex: 1; }
-    .share-target strong { display: block; font-size: 12px; font-weight: 650; }
-    .share-target > div span { display: block; margin-top: 1px; color: var(--muted); font-size: 11px; line-height: 1.4; }
-    .tag { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 10px; font-weight: 650; white-space: nowrap; }
-    .notice { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--muted); font-size: 11px; line-height: 1.5; }
-    .notice strong { color: var(--ink); font-weight: 650; }
-    .notice code { font-family: var(--mono); font-size: 10.5px; }
-    .share-result { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); }
-    .share-result-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; color: var(--muted); font-size: 11px; }
-    .share-result-head b { color: var(--ink); font-size: 11.5px; }
-    .share-link-row { display: flex; gap: 6px; }
-    .share-link-row .input { height: 35px; font-family: var(--mono); font-size: 10.5px; background: var(--card); }
-    .share-link-row .btn { height: 35px; flex: none; }
-    .share-result-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 7px; color: var(--muted); font-size: 10px; }
-    .share-result-foot a { color: var(--accent-hover); font-size: 10.5px; font-weight: 650; text-decoration: none; }
-    .share-result-foot a:hover { text-decoration: underline; }
-    .file-target { display: flex; flex-direction: column; gap: 2px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); }
-    .file-target strong { font-family: var(--mono); font-size: 11px; font-weight: 500; overflow-wrap: anywhere; }
-    .file-target span { color: var(--muted); font-size: 11px; }
-
-    /* Toast */
-    .toast {
-      position: fixed;
-      z-index: 60;
-      left: 50%;
-      bottom: 22px;
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      max-width: min(520px, calc(100vw - 24px));
-      padding: 9px 13px;
-      border-radius: 11px;
-      background: var(--ink);
-      color: var(--card);
-      box-shadow: 0 12px 30px rgba(8, 12, 20, .24);
-      font-size: 11.5px;
-      line-height: 1.4;
-      opacity: 0;
-      pointer-events: none;
-      transform: translate(-50%, 8px);
-      transition: opacity .15s ease, transform .15s ease;
-    }
-    .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
-    .toast .icon { width: 13px; height: 13px; color: var(--accent); }
-    .toast.is-error .icon { color: #ff9aa2; }
-
-    /* Export + password gate */
-    .export-body { min-height: 100vh; background: var(--bg); }
-    .export-body .overview { padding-top: 32px; }
-    .export-body #protected-content[hidden] { display: none !important; }
-    .gate {
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      background: var(--bg);
-    }
-    .gate-card {
-      width: 100%;
-      max-width: 390px;
-      padding: 26px;
-      border: 1px solid var(--line);
-      border-radius: 20px;
-      background: var(--card);
-      box-shadow: 0 24px 70px rgba(8, 12, 20, .22);
-    }
-    .gate-brand { display: flex; align-items: center; gap: 8px; margin-bottom: 22px; color: var(--muted); font-size: 12px; font-weight: 650; }
-    .gate-brand .brand-mark { width: 24px; height: 24px; border-radius: 7px; }
-    .gate-brand .brand-mark svg { width: 15px; height: 15px; }
-    .gate-icon {
-      width: 38px;
-      height: 38px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border: 0;
-      border-radius: 12px;
-      background: var(--accent-soft);
-      color: var(--accent);
-    }
-    .gate h1 { margin: 14px 0 7px; font-size: 23px; font-weight: 720; letter-spacing: -.025em; line-height: 1.2; }
-    .gate-lede { margin: 0 0 18px; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
-    .gate form { display: grid; gap: 8px; }
-    .gate .input { height: 40px; }
-    .gate .btn { width: 100%; height: 40px; }
-    .gate-error { min-height: 16px; margin: 7px 0 0; color: var(--danger); font-size: 11px; line-height: 1.4; }
-    .gate-hint { margin: 13px 0 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10.5px; line-height: 1.5; }
-    .gate-hint strong { color: var(--ink); font-weight: 650; }
-    .gate-card.is-shaking { animation: shake .3s ease; }
-    .gate.is-hidden { display: none; }
-    @keyframes shake {
-      0%, 100% { transform: translateX(0); }
-      25% { transform: translateX(-4px); }
-      50% { transform: translateX(4px); }
-      75% { transform: translateX(-2px); }
-    }
-
-    @media (max-width: 680px) {
-      .wrap, .overview { padding-left: 12px; padding-right: 12px; }
-      .wrap { padding-top: 28px; }
-      .overview { padding-top: 18px; padding-bottom: 56px; }
-      .topbar-inner { padding: 0 12px; }
-      .topbar-actions .btn { padding: 0 9px; }
-      .page-head h1 { font-size: 25px; }
-      .page-head p { font-size: 13px; }
-      .import-head { padding: 12px 14px; }
-      .import-body { padding: 14px 14px 16px; }
-      .fields { grid-template-columns: 1fr; }
-      .paste-well textarea { min-height: 260px; }
-      .conversation-window { border-radius: 18px; }
-      .conversation-head { padding: 18px 16px 14px; flex-direction: column; gap: 12px; }
-      .conversation-head-side { flex-direction: row; align-items: center; gap: 8px; }
-      .overview-title { font-size: 20px; }
-      .overview-sub { font-size: 12px; }
-      .stats { padding: 10px 16px; }
-      .summary { padding: 12px 16px; }
-      .chat-body { padding: 16px 16px 20px; }
-      .group { max-width: 88%; }
-      .group .avatar { width: 28px; height: 28px; font-size: 9.5px; }
-      .bubble { font-size: 13.5px; }
-      .modal-card { padding: 18px; }
-      .import-bottom { align-items: flex-start; flex-direction: column; gap: 6px; }
-      .actions { flex-wrap: wrap; }
-      .actions .btn-primary { flex: 1 1 100%; }
-      .actions .btn-ghost { flex: 1; }
-    }
-    @media (max-width: 400px) {
-      .topbar-actions .btn { font-size: 11px; padding: 0 7px; }
-      .topbar-inner { gap: 8px; }
-      .brand { font-size: 13px; }
-      .overview-title { font-size: 19px; }
-      .stat-label { display: none; }
-    }
-    @media print {
-      @page { margin: 14mm 12mm; }
-      .topbar, .toast, .summary-head button, .filter-note, .no-print, dialog, .conversation-head-side { display: none !important; }
-      html, body { background: #fff !important; }
-      :root, html[data-theme="dark"] {
-        --bg: #fff; --card: #fff; --ink: #111; --muted: #666; --line: #ddd; --field: #fafafa;
-        --bubble: #f7f7f7; --quote: #f2f2f2; --accent: #1a56d6;
-      }
-      .overview { max-width: none; padding: 0; }
-      .conversation-window { border: 0 !important; box-shadow: none !important; border-radius: 0 !important; }
-      .conversation-head { padding: 0 0 12px; }
-      .stats { padding: 10px 0; }
-      .summary { padding: 12px 0; border-top: 1px solid #ddd; }
-      .chat-body { padding: 16px 0 0; }
-      .group { break-inside: avoid; page-break-inside: avoid; max-width: 88% !important; }
-      .group.me { margin-left: auto !important; flex-direction: row-reverse !important; }
-      .group.me .col { align-items: flex-end !important; }
-      .group.me .avatar { display: none !important; }
-      .bubble { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-      .group.is-dimmed, .context-note.is-dimmed { opacity: 1 !important; }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
-    }
-  </style>
+  <meta name="theme-color" content="#f3f0e9">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231e1c18'/%3E%3Cpath d='M8 9h16v11h-7l-5 4v-4H8V9Z' fill='%23f3f0e9'/%3E%3Cpath d='M11 13h10M11 16.5h6' stroke='%232f9a74' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E">
+  <title>Chatframe — make a pasted chat readable</title>
+  <link rel="stylesheet" href="app.css">
 </head>
 <body>
   <header class="topbar">
@@ -824,11 +21,22 @@
         </span>
         <span class="brand-word">Chatframe</span>
       </a>
-      <nav class="topbar-actions" id="doc-actions" hidden aria-label="Overview actions">
-        <button class="btn btn-ghost" id="design-btn" type="button">Design</button>
-        <button class="btn btn-primary" id="export-btn" type="button">Share</button>
-        <button class="btn btn-ghost" id="new-btn" type="button">New chat</button>
-      </nav>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="theme-btn" type="button" aria-label="Switch to dark theme">
+          <span data-icon="moon" data-icon-size="17"></span>
+        </button>
+        <nav id="doc-actions" hidden aria-label="Overview actions">
+          <button class="btn btn-quiet" id="design-btn" type="button" aria-label="Display options">
+            <span data-icon="sliders" data-icon-size="15"></span><span>Display</span>
+          </button>
+          <button class="btn btn-quiet" id="new-btn" type="button" aria-label="Start a new chat">
+            <span data-icon="plus" data-icon-size="15"></span><span>New chat</span>
+          </button>
+          <button class="btn btn-primary" id="export-btn" type="button">
+            <span data-icon="share" data-icon-size="15"></span><span>Share</span>
+          </button>
+        </nav>
+      </div>
     </div>
   </header>
 
@@ -838,23 +46,25 @@
 
   <main class="app-main" id="import-view" hidden>
     <div class="wrap">
-      <button class="back-link" id="import-back" type="button" hidden>← Back to overview</button>
-      <header class="page-head">
-        <h1>Paste a conversation.</h1>
-        <p>Drop in a raw copy from Snapchat, Discord, Slack, WhatsApp or anywhere else. AI rebuilds the speakers, timestamps and replies as a clean chat. You can add a password when you share it.</p>
-      </header>
+      <button class="back-link" id="import-back" type="button" hidden>
+        <span data-icon="arrow-left" data-icon-size="14"></span> Back to overview
+      </button>
 
-      <section class="card import-card" aria-labelledby="import-card-title">
-        <div class="import-head">
-          <div class="import-head-title">
-            <span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-            <label id="import-card-title" for="raw-input">Raw chat</label>
-          </div>
-          <span class="detect" id="detect-badge"><span id="detect-label">Waiting for text</span></span>
-        </div>
-        <div class="import-body">
-        <div class="paste-well" id="paste-well">
-          <textarea id="raw-input" spellcheck="false" autocomplete="off" placeholder="Paste the whole chat, exactly as copied. Timestamps, names, quote blocks, system messages — leave it messy.
+      <div class="import-layout">        <section class="import-main">
+          <header class="page-head">
+            <p class="eyebrow">Chatframe</p>
+            <h1>Turn a pasted chat into a clean page.</h1>
+            <p class="lede">Drop in a raw export from Snapchat, WhatsApp, Discord, Slack, or anywhere else. Keep the mess — names, timestamps, quotes and system lines all welcome.</p>
+          </header>
+
+          <section class="composer" aria-labelledby="import-card-title">
+            <div class="composer-head">
+              <label id="import-card-title" for="raw-input">Chat export</label>
+              <span class="detect" id="detect-badge"><span id="detect-label">Waiting for text</span></span>
+            </div>
+            <div class="composer-body">
+              <div class="paste-well" id="paste-well">
+                <textarea id="raw-input" spellcheck="false" autocomplete="off" maxlength="200000" placeholder="Paste the whole export, exactly as copied. Formatting can stay messy.
 
 Sam — Today at 6:50 PM
 are we still on for tomorrow?
@@ -865,52 +75,86 @@ yes, I booked a table for 3
 
 Sam — Today at 6:53 PM
 perfect, I'll invite Jo"></textarea>
-          <div class="paste-meta"><span id="paste-format">Auto-detect</span><span id="char-count">0 characters</span></div>
-        </div>
+                <div class="paste-meta"><span id="paste-format">Auto-detect</span><span id="char-count">0 characters</span></div>
+              </div>
 
-        <div class="fields">
-          <div class="field-mini">
-            <label for="import-me">You appear as</label>
-            <input class="input" id="import-me" type="text" maxlength="32" placeholder="You" autocomplete="off">
+              <div class="fields">
+                <div class="field-mini">
+                  <label for="import-me">Your name in the export</label>
+                  <input class="input" id="import-me" type="text" maxlength="32" placeholder="Optional, e.g. Sam" autocomplete="off">
+                </div>
+                <div class="field-mini">
+                  <label for="format-select">Format</label>
+                  <select class="input" id="format-select">
+                    <option value="auto">Auto-detect</option>
+                    <option value="snapchat">Snapchat</option>
+                    <option value="whatsapp">WhatsApp</option>
+                    <option value="discord">Discord</option>
+                    <option value="generic">Name: message</option>
+                  </select>
+                </div>
+              </div>
+
+              <label class="use-ai-row" for="use-ai-toggle">
+                <input id="use-ai-toggle" type="checkbox" checked>
+                <span class="use-ai-copy">
+                  <strong id="use-ai-title">Rebuild with AI</strong>
+                  <span id="ai-import-desc">Finds speakers, reply quotes, timestamps and system events.</span>
+                </span>
+              </label>
+              <div class="import-status" id="import-status" hidden>
+                <span class="status-dot" aria-hidden="true"></span>
+                <span id="import-status-text">Reading the raw chat…</span>
+              </div>
+
+              <div class="actions">
+                <button class="btn btn-primary" id="create-btn" type="button" disabled>
+                  <span id="create-label">Restore with AI</span><span data-icon="arrow-up-right" data-icon-size="15"></span>
+                </button>
+                <button class="btn" id="upload-btn" type="button">
+                  <span data-icon="upload" data-icon-size="15"></span> Upload .txt
+                </button>
+              </div>
+              <p class="fine" id="import-micro-text">Pasting alone sends nothing. With AI on, the raw chat is sent to the AI configured on this server when you restore.</p>
+            </div>
+          </section>
+
+          <div class="import-foot">
+            <span>Text pastes and .txt files · share links or a standalone HTML file</span>
+            <span>No account needed</span>
           </div>
-          <div class="field-mini">
-            <label for="format-select">Format</label>
-            <select class="input" id="format-select">
-              <option value="auto">Auto-detect</option>
-              <option value="snapchat">Snapchat</option>
-              <option value="whatsapp">WhatsApp</option>
-              <option value="discord">Discord</option>
-              <option value="generic">Name: message</option>
-            </select>
+        </section>
+
+        <aside class="import-aside">
+          <h2 class="aside-title">How it works</h2>
+          <ol class="steps">
+            <li>
+              <span class="step-n">1</span>
+              <div>
+                <strong>Paste the raw export</strong>
+                <p>Leave in the names, timestamps, quote blocks and app noise. The parser handles the cleanup.</p>
+              </div>
+            </li>
+            <li>
+              <span class="step-n">2</span>
+              <div>
+                <strong>Review the result</strong>
+                <p>Edit the title and overview, pick who you are, and filter the conversation by person.</p>
+              </div>
+            </li>
+            <li>
+              <span class="step-n">3</span>
+              <div>
+                <strong>Share or keep a copy</strong>
+                <p>Publish a read-only link with an optional password, download an HTML file, or print to PDF.</p>
+              </div>
+            </li>
+          </ol>
+          <div class="aside-note">
+            <span data-icon="lock" data-icon-size="16"></span>
+            <p>AI is optional. With it off, parsing happens entirely in your browser. Protected links are encrypted at rest on the server.</p>
           </div>
-        </div>
-
-        <label class="use-ai-row" for="use-ai-toggle">
-          <input id="use-ai-toggle" type="checkbox" checked>
-          <span class="use-ai-copy">
-            <strong id="use-ai-title">Rebuild with AI</strong>
-            <span id="ai-import-desc">Finds speakers, reply quotes, timestamps and system events.</span>
-          </span>
-        </label>
-        <div class="import-status" id="import-status" hidden>
-          <span class="status-dot" aria-hidden="true"></span>
-          <span id="import-status-text">Reading the raw chat…</span>
-        </div>
-
-        <div class="actions">
-          <button class="btn btn-primary" id="create-btn" type="button" disabled>
-            <span id="create-label">Restore with AI</span><span data-icon="arrow-up-right" data-icon-size="14"></span>
-          </button>
-          <button class="btn" id="upload-btn" type="button">Upload .txt</button>
-        </div>
-        <p class="fine" id="import-micro-text">Pasting alone sends nothing. With AI on, the raw chat is sent to the AI on this server when you press restore.</p>
-        <p class="fine">Password protection is available on the share link after the overview is built.</p>
-        </div>
-      </section>
-
-      <div class="import-bottom">
-        <span>Works with pasted text and .txt files.</span>
-        <span class="ai-disclaimer">This site is fully AI-coded.</span>
+        </aside>
       </div>
     </div>
   </main>
@@ -921,8 +165,8 @@ perfect, I'll invite Jo"></textarea>
     <div class="modal-card">
       <div class="modal-head">
         <div>
-          <h2 id="design-title">Design</h2>
-          <p>Applies to the overview and the shared page.</p>
+          <h2 id="design-title">Display</h2>
+          <p>Applies to this page and the shared version.</p>
         </div>
         <button class="close" type="button" data-close="design-dialog" aria-label="Close">×</button>
       </div>
@@ -953,8 +197,9 @@ perfect, I'll invite Jo"></textarea>
       </div>
 
       <div class="field">
-        <label for="me-name-input">You appear as</label>
-        <input class="input" id="me-name-input" type="text" maxlength="32" placeholder="You" autocomplete="off">
+        <label for="me-name-input">Your display name</label>
+        <input class="input" id="me-name-input" type="text" maxlength="32" placeholder="Me" autocomplete="off">
+        <div class="hint">Shown when the export labels you as “Me”.</div>
       </div>
 
       <div class="modal-actions">
@@ -967,8 +212,8 @@ perfect, I'll invite Jo"></textarea>
     <div class="modal-card">
       <div class="modal-head">
         <div>
-          <h2 id="export-title">Share</h2>
-          <p>A link on this server, or a single file.</p>
+          <h2 id="export-title">Share this chat</h2>
+          <p>A read-only link on this server, or a single HTML file.</p>
         </div>
         <button class="close" type="button" data-close="export-dialog" aria-label="Close">×</button>
       </div>
@@ -980,21 +225,21 @@ perfect, I'll invite Jo"></textarea>
 
       <div id="share-link-panel">
         <div class="share-target">
-          <span data-icon="link" data-icon-size="16"></span>
+          <span data-icon="link" data-icon-size="17"></span>
           <div>
             <strong id="share-target-label">A page on this server</strong>
             <span id="share-target-sub">Anyone with the link can open it.</span>
           </div>
           <span class="tag" id="share-protected-tag" hidden>Password</span>
         </div>
-        <div class="notice" id="share-server-note" hidden><strong>The server is not running.</strong> Start it with <code>node server.js</code> and open <code>http://localhost:3000</code>. The offline file still works.</div>
+        <div class="notice" id="share-server-note" hidden><strong>Share links are unavailable.</strong> The offline file still works.</div>
         <div class="share-result" id="share-result" hidden>
           <div class="share-result-head"><b>Your link is ready</b><span id="share-result-status"></span></div>
           <div class="share-link-row">
             <input class="input" id="share-url" type="text" readonly aria-label="Share link">
             <button class="btn" id="copy-link" type="button">Copy</button>
           </div>
-          <div class="share-result-foot"><a id="open-link" href="#" target="_blank" rel="noopener">Open link</a><span id="share-result-note"></span></div>
+          <div class="share-result-foot"><a id="open-link" href="#" target="_blank" rel="noopener noreferrer">Open link</a><span id="share-result-note"></span></div>
         </div>
       </div>
 
@@ -1015,11 +260,11 @@ perfect, I'll invite Jo"></textarea>
       <div class="lock-fields" id="lock-fields" hidden>
         <div class="field">
           <label for="export-password">Password</label>
-          <input class="input" id="export-password" type="password" autocomplete="new-password" placeholder="Choose a password">
+          <input class="input" id="export-password" type="password" maxlength="200" autocomplete="new-password" placeholder="Choose a password">
         </div>
         <div class="field">
           <label for="export-confirm">Confirm password</label>
-          <input class="input" id="export-confirm" type="password" autocomplete="new-password" placeholder="Repeat it">
+          <input class="input" id="export-confirm" type="password" maxlength="200" autocomplete="new-password" placeholder="Repeat it">
         </div>
         <div class="field">
           <label for="export-hint">Password hint <span class="you">(optional)</span></label>
@@ -1030,19 +275,27 @@ perfect, I'll invite Jo"></textarea>
       </div>
 
       <div class="form-error" id="export-error" role="alert"></div>
-      <div class="modal-actions">
-        <button class="btn btn-ghost" id="print-btn" type="button">Print / PDF</button>
+      <div class="modal-actions between">
+        <button class="btn btn-quiet" id="print-btn" type="button">
+          <span data-icon="printer" data-icon-size="15"></span> Print / PDF
+        </button>
         <button class="btn btn-primary" id="create-link-btn" type="button">Create link</button>
         <button class="btn btn-primary" id="download-btn" type="button" hidden>Download HTML</button>
       </div>
-      <p class="modal-note" id="export-note">The link stays on this server until you delete its file in data/shares.</p>
+      <p class="modal-note" id="export-note">The link stays on the server until its share record is deleted.</p>
     </div>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite">
-    <span id="toast-icon" data-icon="check" data-icon-size="13"></span>
+    <span id="toast-icon" data-icon="check" data-icon-size="14"></span>
     <span id="toast-text"></span>
   </div>
+
+  <noscript>
+    <div class="wrap">
+      <p class="lede">Chatframe needs JavaScript to parse and display a conversation. Enable it and reload this page.</p>
+    </div>
+  </noscript>
 
   <script src="parser.js"></script>
   <script src="renderer.js"></script>
