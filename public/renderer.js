@@ -339,9 +339,12 @@
     return '<div class="overview' + styleClass + '" id="sheet">' +
       '<header class="sheet-head">' +
         '<p class="eyebrow">' + esc(data.sourceLabel || 'Copied chat') + ' chat</p>' +
-        '<h1 class="sheet-title"' +
-          (view.interactive ? ' contenteditable="true" spellcheck="false" role="textbox" aria-label="Conversation title" data-edit="title"' : '') +
-          '>' + esc(title) + '</h1>' +
+        '<div class="sheet-title-row">' +
+          '<h1 class="sheet-title"' +
+            (view.interactive ? ' contenteditable="true" spellcheck="false" role="textbox" aria-label="Conversation title" data-edit="title"' : '') +
+            '>' + esc(title) + '</h1>' +
+          (view.interactive ? '<span class="title-hint" aria-hidden="true">Click to edit</span>' : '') +
+        '</div>' +
         '<p class="sheet-meta">' + esc(meta.join(' · ')) + '</p>' +
       '</header>' +
       '<div class="sheet-grid">' +

@@ -13,6 +13,7 @@
   var PBKDF2_ITERATIONS = 600000;
   var AI_TIMEOUT_MS = 65000;
   var AI_PARSE_TIMEOUT_MS = 95000;
+  var AI_MAX_CHARS = 60000;
   var MAX_RAW_CHARS = 200000;
   var appCssPromise = null;
 
@@ -34,7 +35,8 @@
     shareMode: 'link',
     useAI: true,
     importing: false,
-    aiLoading: false
+    aiLoading: false,
+    lastShare: null
   };
 
   var els = {};
@@ -86,6 +88,8 @@
     els.aiImportDesc = $('#ai-import-desc');
     els.importStatus = $('#import-status');
     els.importStatusText = $('#import-status-text');
+    els.importError = $('#import-error');
+    els.clearRaw = $('#clear-raw');
     els.createLabel = $('#create-label');
     els.useAIRow = $('.use-ai-row');
     els.createIcon = els.createBtn ? $('[data-icon]', els.createBtn) : null;
@@ -103,7 +107,13 @@
     els.shareProtectedTag = $('#share-protected-tag');
     els.shareServerNote = $('#share-server-note');
     els.shareResult = $('#share-result');
+    els.shareResultHead = $('#share-result-head');
     els.shareResultStatus = $('#share-result-status');
+    els.shareManage = $('#share-manage');
+    els.deleteLink = $('#delete-link');
+    els.deleteConfirm = $('#delete-confirm');
+    els.deleteConfirmBtn = $('#delete-confirm-btn');
+    els.deleteCancelBtn = $('#delete-cancel-btn');
     els.shareUrl = $('#share-url');
     els.copyLinkBtn = $('#copy-link');
     els.openLink = $('#open-link');
@@ -164,7 +174,9 @@
 
   function loadSettings() {
     var s = readJSON(localStorage, SETTINGS_KEY, {}) || {};
-    state.theme = s.theme === 'dark' || s.theme === 'midnight' ? 'dark' : 'light';
+    var storedTheme = s.theme === 'dark' || s.theme === 'midnight' ? 'dark' : s.theme === 'light' ? 'light' : '';
+    var prefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    state.theme = storedTheme || (prefersDark ? 'dark' : 'light');
     state.style = s.style === 'feed' ? 'feed' : 'bubbles';
     state.showAvatars = s.avatars !== false;
     state.meName = typeof s.meName === 'string' && s.meName.trim() ? s.meName.trim() : 'You';
@@ -215,6 +227,7 @@
     state.meName = typeof s.meName === 'string' && s.meName.trim() ? s.meName.trim() : state.meName;
     state.raw = typeof s.raw === 'string' ? s.raw : '';
     state.meKey = typeof s.meKey === 'string' ? s.meKey : '';
+    state.lastShare = normalizeLastShare(s.lastShare);
     state.filter = null;
     try {
       // Rebuild normalizes aliases and stats, including sessions saved
@@ -244,8 +257,23 @@
       meName: state.meName,
       meKey: state.meKey,
       raw: state.raw,
+      lastShare: state.lastShare,
       savedAt: Date.now()
     });
+  }
+
+  function normalizeLastShare(value) {
+    if (!value || typeof value !== 'object') return null;
+    if (typeof value.id !== 'string' || !/^[A-Za-z0-9_-]{8,32}$/.test(value.id)) return null;
+    if (typeof value.token !== 'string' || value.token.length < 16 || value.token.length > 200) return null;
+    if (typeof value.url !== 'string' || !value.url || value.url.length > 500) return null;
+    return {
+      id: value.id,
+      token: value.token,
+      url: value.url,
+      protected: !!value.protected,
+      createdAt: typeof value.createdAt === 'string' ? value.createdAt : ''
+    };
   }
 
   /* ------------------------------------------------------------
@@ -290,6 +318,7 @@
     els.docActions.hidden = true;
     els.importBack.hidden = !state.data;
     els.importMe.value = state.meName;
+    setImportError('');
     document.title = 'New chat · Chatframe';
     updateImportUI();
     window.scrollTo(0, 0);
@@ -396,10 +425,23 @@
     els.createBtn.addEventListener('click', createOverview);
     els.uploadBtn.addEventListener('click', function () { els.fileInput.click(); });
     els.fileInput.addEventListener('change', onFilePicked);
-    els.formatSelect.addEventListener('change', updateDetection);
-    els.rawInput.addEventListener('input', queueDetection);
+    els.formatSelect.addEventListener('change', function () {
+      setImportError('');
+      updateDetection();
+    });
+    els.rawInput.addEventListener('input', function () {
+      setImportError('');
+      queueDetection();
+    });
+    els.clearRaw.addEventListener('click', function () {
+      els.rawInput.value = '';
+      setImportError('');
+      updateImportUI();
+      els.rawInput.focus();
+    });
     els.useAIToggle.addEventListener('change', function () {
       state.useAI = els.useAIToggle.checked;
+      setImportError('');
       updateImportUI();
     });
     els.rawInput.addEventListener('keydown', function (event) {
@@ -571,24 +613,46 @@
 
   function queueDetection() {
     clearTimeout(detectTimer);
-    detectTimer = setTimeout(updateDetection, 120);
+    detectTimer = setTimeout(updateImportUI, 120);
+  }
+
+  function aiState(rawLength) {
+    var available = state.ai.available === true;
+    var requested = available && state.useAI;
+    var tooLong = requested && rawLength > AI_MAX_CHARS;
+    return {
+      available: available,
+      checking: state.ai.available === null,
+      requested: requested,
+      tooLong: tooLong,
+      useAI: requested && !tooLong
+    };
+  }
+
+  function setImportError(message) {
+    if (!els.importError) return;
+    els.importError.textContent = message || '';
   }
 
   function updateImportUI() {
-    var available = state.ai.available === true;
-    var checking = state.ai.available === null;
-    var useAI = available && state.useAI;
+    var ai = aiState(els.rawInput.value.length);
 
-    els.useAIToggle.disabled = !available || state.importing;
-    els.useAIToggle.checked = useAI;
-    if (els.useAIRow) els.useAIRow.classList.toggle('is-disabled', !available || state.importing);
+    els.useAIToggle.disabled = !ai.available || state.importing;
+    els.useAIToggle.checked = ai.requested;
+    if (els.useAIRow) els.useAIRow.classList.toggle('is-disabled', !ai.available || state.importing);
 
-    if (available) {
-      els.useAITitle.textContent = useAI ? 'AI will rebuild the chat' : 'Use the built-in parser';
-      els.aiImportDesc.textContent = useAI
-        ? 'Speakers, reply quotes, timestamps and system events are restored by the server’s AI.'
-        : 'Local parsing. Nothing leaves the browser, but messy exports can lose structure.';
-    } else if (checking) {
+    if (ai.available) {
+      if (ai.tooLong) {
+        els.useAITitle.textContent = 'Too long for AI';
+        els.aiImportDesc.textContent = 'This export is over the 60,000 character AI limit, so the built-in parser will be used.';
+      } else if (ai.requested) {
+        els.useAITitle.textContent = 'AI will rebuild the chat';
+        els.aiImportDesc.textContent = 'Speakers, reply quotes, timestamps and system events are restored by the server’s AI.';
+      } else {
+        els.useAITitle.textContent = 'Use the built-in parser';
+        els.aiImportDesc.textContent = 'Local parsing. Nothing leaves the browser, but messy exports can lose structure.';
+      }
+    } else if (ai.checking) {
       els.useAITitle.textContent = 'Checking the AI server…';
       els.aiImportDesc.textContent = 'You can still create the overview with the built-in parser.';
     } else {
@@ -596,13 +660,20 @@
       els.aiImportDesc.textContent = 'Using the built-in parser. Add a server key to turn AI on.';
     }
 
-    els.createLabel.textContent = state.importing ? 'Reading…' : (useAI ? 'Restore with AI' : 'Create overview');
-    els.formatSelect.disabled = useAI || state.importing;
+    els.createLabel.textContent = state.importing
+      ? 'Reading…'
+      : (ai.useAI ? 'Restore with AI' : (ai.tooLong ? 'Create with parser' : 'Create overview'));
+    els.formatSelect.disabled = ai.useAI || state.importing;
     els.importStatus.hidden = !state.importing;
 
-    var micro = useAI
-      ? 'With AI on, the raw chat is sent to the AI on this server when you press restore.'
-      : 'Parsed locally in this browser. No account, no upload, no tracking.';
+    var micro;
+    if (ai.tooLong) {
+      micro = 'This export is over the AI limit, so it is parsed locally in this browser.';
+    } else if (ai.useAI) {
+      micro = 'With AI on, the raw chat is sent to the AI on this server when you press restore.';
+    } else {
+      micro = 'Parsed locally in this browser. No account, no upload, no tracking.';
+    }
     if (state.data) {
       micro += ' Creating a new overview replaces the current draft in this tab.';
     }
@@ -614,18 +685,26 @@
   function updateDetection() {
     var raw = els.rawInput.value;
     var chars = raw.length;
-    var useAI = state.ai.available === true && state.useAI;
+    var ai = aiState(chars);
     els.charCount.textContent = new Intl.NumberFormat('en-US').format(chars) + (chars === 1 ? ' character' : ' characters');
     els.createBtn.disabled = state.importing || !raw.trim();
+    els.clearRaw.hidden = !raw.trim() || state.importing;
     els.detectBadge.classList.remove('is-ok', 'is-unknown');
 
     if (!raw.trim()) {
       els.detectLabel.textContent = 'Waiting for text';
-      els.pasteFormat.textContent = useAI ? 'AI will rebuild the chat' : 'Auto-detect';
+      els.pasteFormat.textContent = ai.useAI ? 'AI will rebuild the chat' : 'Auto-detect';
       return;
     }
 
-    if (useAI) {
+    if (ai.tooLong) {
+      els.detectLabel.textContent = 'Too long for AI';
+      els.detectBadge.classList.add('is-unknown');
+      els.pasteFormat.textContent = 'Built-in parser · over 60,000 characters';
+      return;
+    }
+
+    if (ai.useAI) {
       els.detectLabel.textContent = 'AI structure';
       els.detectBadge.classList.add('is-ok');
       els.pasteFormat.textContent = 'AI will find speakers + replies';
@@ -656,6 +735,7 @@
   function setImportBusy(busy, text) {
     state.importing = busy;
     els.importStatus.hidden = !busy;
+    els.createBtn.setAttribute('aria-busy', busy ? 'true' : 'false');
     if (busy) {
       els.importStatusText.textContent = text || 'Reading the raw chat…';
       els.createLabel.textContent = 'Reading…';
@@ -666,6 +746,8 @@
       els.importMe.disabled = true;
       els.formatSelect.disabled = true;
       els.useAIToggle.disabled = true;
+      els.clearRaw.hidden = true;
+      setImportError('');
       if (els.createIcon) setIcon(els.createIcon, 'loader');
     } else {
       els.createBtn.classList.remove('is-loading');
@@ -758,6 +840,7 @@
 
   function applyOverview(parsed, title, summary, meName, raw) {
     state.data = parsed;
+    state.lastShare = null;
     state.meName = meName;
     state.meKey = inferMeKey(parsed, meName);
     state.title = title || defaultTitle(parsed, meName, state.meKey);
@@ -782,7 +865,7 @@
       return;
     }
     var meName = els.importMe.value.trim() || 'You';
-    var useAI = state.ai.available === true && state.useAI;
+    var useAI = aiState(raw.length).useAI;
     var aiResult = null;
     var aiError = null;
 
@@ -820,7 +903,7 @@
       var fallbackMessage = aiError
         ? aiError.message + ' The built-in parser could not read it either.'
         : ((parsed && parsed.error) || 'No messages found. Try another format or paste more of the chat.');
-      showToast(fallbackMessage, 'error');
+      setImportError(fallbackMessage);
       els.detectBadge.classList.remove('is-ok');
       els.detectBadge.classList.add('is-unknown');
       els.detectLabel.textContent = 'Could not read this';
@@ -828,6 +911,7 @@
     }
 
     setImportBusy(false);
+    setImportError('');
     applyOverview(parsed, '', '', meName, raw);
     var count = parsed.stats.totalMessageCount || parsed.stats.messageCount;
     if (aiError) {
@@ -865,7 +949,8 @@
       showToast('That file was very large. Only the first ' + new Intl.NumberFormat('en-US').format(MAX_RAW_CHARS) + ' characters were kept.');
     }
     els.rawInput.value = text;
-    updateDetection();
+    setImportError('');
+    updateImportUI();
     els.rawInput.focus();
   }
 
@@ -1105,10 +1190,78 @@
     els.openLink.removeAttribute('href');
     els.shareResultStatus.textContent = '';
     els.shareResultNote.textContent = '';
-    setButtonLabel(els.createLinkBtn, 'Create link');
+    resetDeleteState();
     setShareMode(state.shares === false ? 'file' : 'link');
     syncExportLabels();
+    if (!state.lastShare) setButtonLabel(els.createLinkBtn, 'Create link');
     openDialog(els.exportDialog);
+    if (state.lastShare) showShareResult(state.lastShare, true);
+  }
+
+  function showShareResult(share, restored) {
+    var url = String(share && share.url || '');
+    if (!url) return;
+    if (!/^https?:\/\//i.test(url)) {
+      try {
+        url = new URL(url, window.location.origin).href;
+      } catch (error) {
+        return;
+      }
+    }
+    els.shareResult.hidden = false;
+    els.shareResultHead.textContent = restored ? 'Previous link' : 'Your link is ready';
+    els.shareUrl.value = url;
+    els.openLink.href = url;
+    els.shareResultStatus.textContent = share.protected ? 'Password protected' : 'Anyone with the link';
+    els.shareResultNote.textContent = share.protected
+      ? 'The password is asked before the page opens.'
+      : 'No password. Treat the link like the chat itself.';
+    els.shareManage.hidden = !(share && share.token);
+    resetDeleteState();
+    setButtonLabel(els.createLinkBtn, 'Create a new link');
+    if (!restored && els.shareResult.scrollIntoView) {
+      els.shareResult.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }
+
+  function resetDeleteState() {
+    if (!els.deleteConfirm) return;
+    els.deleteConfirm.hidden = true;
+    els.deleteLink.hidden = false;
+    els.deleteConfirmBtn.disabled = false;
+    els.deleteCancelBtn.disabled = false;
+  }
+
+  async function deleteShareLink() {
+    var share = state.lastShare;
+    if (!share || !share.token) return;
+    els.deleteConfirmBtn.disabled = true;
+    els.deleteCancelBtn.disabled = true;
+
+    try {
+      var response = await fetch('/api/shares?id=' + encodeURIComponent(share.id), {
+        method: 'DELETE',
+        headers: { 'x-share-token': share.token, Accept: 'application/json' }
+      });
+      var data = null;
+      try { data = await response.json(); } catch (error) { data = null; }
+      if (response.status === 404) {
+        data = { ok: true, alreadyGone: true };
+      } else if (!response.ok) {
+        throw new Error((data && data.error) || 'The link could not be deleted.');
+      }
+      state.lastShare = null;
+      scheduleSessionSave();
+      els.shareResult.hidden = true;
+      els.shareUrl.value = '';
+      els.openLink.removeAttribute('href');
+      setButtonLabel(els.createLinkBtn, 'Create link');
+      resetDeleteState();
+      showToast(data && data.alreadyGone ? 'That link was already gone.' : 'Share link deleted.');
+    } catch (error) {
+      resetDeleteState();
+      showToast(error && error.message ? error.message : 'The link could not be deleted.', 'error');
+    }
   }
 
   function setShareMode(mode) {
@@ -1142,7 +1295,7 @@
     els.shareProtectedTag.hidden = !locked;
     els.exportFileLabel.textContent = locked ? 'protected-overview.html' : slugify(state.title) + '.html';
     els.exportNote.textContent = isLink
-      ? 'The link stays on the server until you delete its share record.'
+      ? 'The link stays on the server until you delete it.'
       : (locked
         ? 'The file asks for the password before showing anything. The filename stays neutral.'
         : 'A single HTML file with the transcript and design baked in.');
@@ -1184,6 +1337,16 @@
     els.createLinkBtn.addEventListener('click', createShareLink);
     els.downloadBtn.addEventListener('click', downloadOverview);
     els.copyLinkBtn.addEventListener('click', copyShareLink);
+    els.deleteLink.addEventListener('click', function () {
+      els.deleteLink.hidden = true;
+      els.deleteConfirm.hidden = false;
+      els.deleteConfirmBtn.focus();
+    });
+    els.deleteCancelBtn.addEventListener('click', function () {
+      resetDeleteState();
+      els.deleteLink.focus();
+    });
+    els.deleteConfirmBtn.addEventListener('click', deleteShareLink);
     els.printBtn.addEventListener('click', function () {
       els.exportDialog.close();
       setTimeout(function () { window.print(); }, 80);
@@ -1287,25 +1450,29 @@
       }
       if (!data || !data.url) throw new Error('The server returned no link.');
 
-      var url = data.url;
-      if (!/^https?:\/\//i.test(url)) url = new URL(url, window.location.origin).href;
-
       created = true;
-      els.shareResult.hidden = false;
-      els.shareUrl.value = url;
-      els.openLink.href = url;
-      els.shareResultStatus.textContent = data.protected ? 'Password protected' : 'Anyone with the link';
-      els.shareResultNote.textContent = data.protected
-        ? 'The password is asked before the page opens.'
-        : 'No password. Treat the link like the chat itself.';
-      setButtonLabel(button, 'Create a new link');
-      if (els.shareResult.scrollIntoView) els.shareResult.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      state.lastShare = normalizeLastShare({
+        id: data.id,
+        token: data.manageToken || '',
+        url: data.url,
+        protected: !!data.protected,
+        createdAt: data.createdAt || ''
+      });
+      scheduleSessionSave();
+      showShareResult(state.lastShare || {
+        id: data.id,
+        token: '',
+        url: data.url,
+        protected: !!data.protected,
+        createdAt: data.createdAt || ''
+      }, false);
     } catch (err) {
       els.exportError.textContent = err && err.message ? err.message : 'The share link could not be created.';
+      if (state.lastShare) showShareResult(state.lastShare, true);
     } finally {
       button.disabled = false;
       els.printBtn.disabled = false;
-      if (!created) setButtonLabel(button, 'Create link');
+      if (!created) setButtonLabel(button, state.lastShare ? 'Create a new link' : 'Create link');
     }
   }
 

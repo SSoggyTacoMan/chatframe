@@ -1,6 +1,7 @@
 /* Chatframe — quiet editorial UI for a chat importer. */
 
 :root {
+  color-scheme: light;
   --bg: #f3f0e9;
   --surface: #fdfbf7;
   --surface-2: #f7f3eb;
@@ -364,6 +365,9 @@ select.input:disabled { opacity: .55; cursor: not-allowed; }
   color: var(--faint);
   font-size: 11.5px;
 }
+.paste-meta-right { display: inline-flex; align-items: center; gap: 10px; }
+.paste-meta .btn-link { font-size: 11.5px; }
+.import-error { margin-top: 10px; }
 
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
 .field-mini label { display: block; margin-bottom: 6px; color: var(--muted); font-size: 12px; font-weight: 550; }
@@ -473,6 +477,16 @@ select.input:disabled { opacity: .55; cursor: not-allowed; }
 }
 .sheet-head { max-width: 740px; margin-bottom: 30px; }
 .sheet-head .eyebrow { margin-bottom: 10px; }
+.sheet-title-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.title-hint {
+  color: var(--faint);
+  font-size: 11.5px;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity .13s ease;
+}
+.sheet-title-row:hover .title-hint,
+.sheet-title-row:focus-within .title-hint { opacity: 1; }
 .sheet-title {
   border-radius: 4px;
   outline: none;
@@ -918,6 +932,17 @@ dialog.modal::backdrop { background: rgba(20, 18, 14, .55); }
 .share-result-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; color: var(--faint); font-size: 10.5px; }
 .share-result-foot a { color: var(--accent); font-size: 11px; font-weight: 650; text-decoration: none; }
 .share-result-foot a:hover { text-decoration: underline; }
+.share-result-manage {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.share-result-manage .btn-link { font-size: 11px; }
+.delete-confirm { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
+.danger-link { color: var(--danger); }
 .file-target {
   display: flex;
   flex-direction: column;
@@ -1064,6 +1089,7 @@ dialog.modal::backdrop { background: rgba(20, 18, 14, .55); }
   .import-foot { align-items: flex-start; flex-direction: column; gap: 6px; }
   .sheet-head { margin-bottom: 22px; }
   .sheet-title { font-size: 30px; }
+  .title-hint { display: none; }
   .sheet-aside { grid-template-columns: 1fr; }
   .panel-details { grid-column: auto; }
   .transcript-head { padding: 13px 16px; }
@@ -1087,7 +1113,8 @@ dialog.modal::backdrop { background: rgba(20, 18, 14, .55); }
 }
 
 @media (max-width: 380px) {
-  #design-btn { display: none; }
+  #export-btn { width: 36px; padding: 0; }
+  #export-btn > span:not([data-icon]) { display: none; }
 }
 
 @media print {
