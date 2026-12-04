@@ -1598,9 +1598,9 @@
   }
 
   function brandMarkSVG() {
-    return '<span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none">' +
-      '<path d="M4.8 4h14.4A2.8 2.8 0 0 1 22 6.8v8.4a2.8 2.8 0 0 1-2.8 2.8h-6.6L7.5 22v-4H4.8A2.8 2.8 0 0 1 2 15.2V6.8A2.8 2.8 0 0 1 4.8 4Z" fill="currentColor"/>' +
-      '<path d="M6.6 9.2h10.8M6.6 13h6.9" stroke="var(--accent)" stroke-width="1.7" stroke-linecap="round"/></svg></span>';
+    return '<span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="20" height="20" fill="none">' +
+      '<path d="M25 8H11.5A5.5 5.5 0 0 0 6 13.5v5A5.5 5.5 0 0 0 11.5 24H25" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>' +
+      '<path d="M14 16h9" stroke="var(--brand-accent)" stroke-width="2.5" stroke-linecap="round"/></svg></span>';
   }
 
   function buildProtectedViewer(payload, hint, css) {

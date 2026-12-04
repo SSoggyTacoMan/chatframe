@@ -94,7 +94,7 @@ If the AI request fails, the built-in parser is used as a fallback.
 ## Project layout
 
 ```text
-public/            static app (index.html, app.css, theme-boot.js, app.js, parser.js, renderer.js)
+public/            static app (index.html, app.css, icon.svg, favicon.ico, theme-boot.js, app.js, parser.js, renderer.js)
 api/               Vercel Functions: health, shares, share gate, AI
 lib/app.js         request routing, AI proxy, share rendering, password encryption
 lib/store.js       local filesystem / private Vercel Blob storage

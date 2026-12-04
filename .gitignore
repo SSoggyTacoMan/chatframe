@@ -17,3 +17,7 @@ node_modules/
 # Test artifacts
 .playwright-mcp/
 *.png
+
+# Public icons
+!public/favicon-32.png
+!public/apple-touch-icon.png
