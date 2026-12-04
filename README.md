@@ -129,3 +129,8 @@ AI endpoints are rate-limited per IP; the parse endpoint accepts up to 60,000 ch
 - No analytics, no external fonts, no CDN assets.
 - Dependencies are pinned and audited. The app uses `@vercel/blob@2.4.0` for private share storage.
 - The brand icon is `ChatCenteredTextFill` from Phosphor Icons (MIT). See `THIRD_PARTY_NOTICES.md`.
+
+## License
+
+Released under the [MIT License](LICENSE). The Chatframe name, wordmark and logo are not covered by the license.
+
