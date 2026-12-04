@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Paste a raw chat export and turn it into a clean, readable conversation.">
-  <meta name="theme-color" content="#f3f0e9">
+  <meta name="theme-color" content="#f5f6f8">
   <meta name="color-scheme" content="light dark">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231e1c18'/%3E%3Cpath d='M8 9h16v11h-7l-5 4v-4H8V9Z' fill='%23f3f0e9'/%3E%3Cpath d='M11 13h10M11 16.5h6' stroke='%232f9a74' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23121722'/%3E%3Cpath d='M8 9h16v11h-7l-5 4v-4H8V9Z' fill='%23f5f6f8'/%3E%3Cpath d='M11 13h10M11 16.5h6' stroke='%233157d5' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E">
   <title>Chatframe — make a pasted chat readable</title>
   <script src="theme-boot.js"></script>
   <link rel="stylesheet" href="app.css">
@@ -52,11 +52,11 @@
         <span data-icon="arrow-left" data-icon-size="14"></span> Back to overview
       </button>
 
-      <div class="import-layout">        <section class="import-main">
+      <div class="import-layout">
+        <section class="import-main">
           <header class="page-head">
-            <p class="eyebrow">Chatframe</p>
-            <h1>Turn a pasted chat into a clean page.</h1>
-            <p class="lede">Drop in a raw export from Snapchat, WhatsApp, Discord, Slack, or anywhere else. Keep the mess — names, timestamps, quotes and system lines all welcome.</p>
+            <h1>New conversation</h1>
+            <p class="lede">Paste a raw export or upload a text file. Chatframe rebuilds speakers, timestamps and replies, then gives you a page to edit and share.</p>
           </header>
 
           <section class="composer" aria-labelledby="import-card-title">
@@ -128,35 +128,25 @@ perfect, I'll invite Jo"></textarea>
           </div>
         </section>
 
-        <aside class="import-aside">
-          <h2 class="aside-title">How it works</h2>
-          <ol class="steps">
-            <li>
-              <span class="step-n">1</span>
-              <div>
-                <strong>Paste the raw export</strong>
-                <p>Leave in the names, timestamps, quote blocks and app noise. The parser handles the cleanup.</p>
-              </div>
-            </li>
-            <li>
-              <span class="step-n">2</span>
-              <div>
-                <strong>Review the result</strong>
-                <p>Edit the title and overview, pick who you are, and filter the conversation by person.</p>
-              </div>
-            </li>
-            <li>
-              <span class="step-n">3</span>
-              <div>
-                <strong>Share or keep a copy</strong>
-                <p>Publish a read-only link with an optional password, download an HTML file, or print to PDF.</p>
-              </div>
-            </li>
-          </ol>
-          <div class="aside-note">
-            <span data-icon="lock" data-icon-size="16"></span>
-            <p>AI is optional. With it off, parsing happens entirely in your browser. Protected links are encrypted at rest on the server.</p>
-          </div>
+        <aside class="import-aside" aria-label="Import details">
+          <section class="aside-card">
+            <h2>Supported formats</h2>
+            <div class="format-tags" aria-label="Built-in formats">
+              <span class="format-tag">Snapchat</span>
+              <span class="format-tag">WhatsApp</span>
+              <span class="format-tag">Discord</span>
+              <span class="format-tag">Plain text</span>
+            </div>
+            <p class="aside-copy">These parse without AI. With AI on, Slack, iMessage, Telegram and Instagram exports work too.</p>
+          </section>
+          <section class="aside-card">
+            <h2>Your data</h2>
+            <ul class="aside-list">
+              <li>AI is optional. Turn it off and parsing stays in your browser.</li>
+              <li>Password-protected links are encrypted on the server.</li>
+              <li>No account, no analytics, no external assets.</li>
+            </ul>
+          </section>
         </aside>
       </div>
     </div>

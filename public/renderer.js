@@ -2,7 +2,7 @@
 (function (global) {
   'use strict';
 
-  var PALETTE = ['#2f6b57', '#a3522f', '#8a4262', '#3d6c8f', '#6c56a3', '#8a6a22', '#4f6b74'];
+  var PALETTE = ['#3157d5', '#b3542c', '#9b3d6c', '#2f7d6a', '#6a4fb3', '#8a6a1f', '#3d6c8f'];
 
   var ICONS = {
     'arrow-up-right': '<path d="M7 17 17 7M8 7h9v9"/>',
@@ -134,14 +134,16 @@
   function renderSummary(summary, view) {
     var text = String(summary || '');
     if (!view.interactive && !text) return '';
-    var action = view.interactive
+    var canUseAi = view.aiAvailable !== false;
+    var action = view.interactive && canUseAi
       ? '<button class="btn-link" id="ai-summary-btn" type="button">' + (text ? 'Rewrite' : 'Write with AI') + '</button>'
       : '';
+    var placeholder = canUseAi ? 'Add a short overview, or write one with AI.' : 'Add a short overview.';
     return '<section class="panel panel-summary">' +
       '<div class="panel-head"><h2>Overview</h2>' + action + '</div>' +
       '<div class="summary-text' + (text ? '' : ' is-empty') + '"' +
         (view.interactive ? ' contenteditable="true" spellcheck="true" role="textbox" aria-label="Chat overview" data-edit="summary"' : '') +
-        ' data-placeholder="' + esc('Add a short overview, or write one with AI.') + '">' + esc(text) + '</div>' +
+        ' data-placeholder="' + esc(placeholder) + '">' + esc(text) + '</div>' +
     '</section>';
   }
 
@@ -338,7 +340,7 @@
 
     return '<div class="overview' + styleClass + '" id="sheet">' +
       '<header class="sheet-head">' +
-        '<p class="eyebrow">' + esc(data.sourceLabel || 'Copied chat') + ' chat</p>' +
+        '<p class="source-badge"><span class="source-dot"></span>' + esc(data.sourceLabel || 'Copied chat') + '</p>' +
         '<div class="sheet-title-row">' +
           '<h1 class="sheet-title"' +
             (view.interactive ? ' contenteditable="true" spellcheck="false" role="textbox" aria-label="Conversation title" data-edit="title"' : '') +

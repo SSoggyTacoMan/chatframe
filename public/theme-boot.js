@@ -9,7 +9,7 @@
     }
     document.documentElement.setAttribute('data-theme', theme || 'light');
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', (theme || 'light') === 'dark' ? '#141512' : '#f3f0e9');
+    if (meta) meta.setAttribute('content', (theme || 'light') === 'dark' ? '#0c1017' : '#f5f6f8');
   } catch (error) {
     var fallback = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', fallback);

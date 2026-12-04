@@ -289,7 +289,8 @@
       style: state.style,
       avatars: state.showAvatars,
       filter: state.filter,
-      interactive: true
+      interactive: true,
+      aiAvailable: state.ai.available === true
     };
   }
 
@@ -317,9 +318,9 @@
     els.importView.hidden = false;
     els.docActions.hidden = true;
     els.importBack.hidden = !state.data;
-    els.importMe.value = state.meName;
+    els.importMe.value = state.meName && state.meName !== 'You' ? state.meName : '';
     setImportError('');
-    document.title = 'New chat · Chatframe';
+    document.title = 'New conversation · Chatframe';
     updateImportUI();
     window.scrollTo(0, 0);
     var shouldFocus = !options || options.focus !== false;
@@ -656,8 +657,8 @@
       els.useAITitle.textContent = 'Checking the AI server…';
       els.aiImportDesc.textContent = 'You can still create the overview with the built-in parser.';
     } else {
-      els.useAITitle.textContent = 'AI is not configured';
-      els.aiImportDesc.textContent = 'Using the built-in parser. Add a server key to turn AI on.';
+      els.useAITitle.textContent = 'Built-in parser';
+      els.aiImportDesc.textContent = 'AI is not enabled on this server. Parsing stays in your browser.';
     }
 
     els.createLabel.textContent = state.importing
@@ -1008,6 +1009,7 @@
      ------------------------------------------------------------ */
 
   function checkHealth() {
+    var previousAI = state.ai.available;
     fetch('/api/health', { headers: { Accept: 'application/json' } })
       .then(function (response) {
         if (!response.ok) throw new Error('offline');
@@ -1019,6 +1021,7 @@
         state.ai.available = !!(data && data.ai);
         state.ai.model = (data && data.model) || '';
         if (els.useAIToggle) updateImportUI();
+        if (previousAI !== state.ai.available) refreshDocForAI();
         if (els.exportDialog && els.exportDialog.open) syncExportLabels();
       })
       .catch(function () {
@@ -1026,8 +1029,16 @@
         state.shares = false;
         state.ai.available = false;
         if (els.useAIToggle) updateImportUI();
+        if (previousAI !== false) refreshDocForAI();
         if (els.exportDialog && els.exportDialog.open) syncExportLabels();
       });
+  }
+
+  function refreshDocForAI() {
+    if (!state.data || state.view !== 'doc') return;
+    var active = document.activeElement;
+    if (active && active.closest && active.closest('[contenteditable="true"]')) return;
+    renderDoc();
   }
 
   function requestSummary() {
@@ -1160,6 +1171,7 @@
       }
     } catch (err) {
       showToast(err && err.message ? err.message : 'The overview could not be written.', 'error');
+      if (state.ai.available === false) refreshDocForAI();
       if (button && button.isConnected) {
         button.disabled = false;
         button.textContent = originalLabel;
