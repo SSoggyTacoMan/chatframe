@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy — Chatframe</title>
+  <meta name="description" content="What Chatframe stores, how AI reconstruction and password-protected share links work, and the controls you have over your data.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://chatframe.ssoggy.com/privacy">
+  <meta name="theme-color" content="#f5f6f8">
+  <meta name="color-scheme" content="light dark">
+  <meta name="application-name" content="Chatframe">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Chatframe">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="Privacy — Chatframe">
+  <meta property="og:description" content="What Chatframe stores, how AI reconstruction and password-protected share links work, and the controls you have over your data.">
+  <meta property="og:url" content="https://chatframe.ssoggy.com/privacy">
+  <meta property="og:image" content="https://chatframe.ssoggy.com/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Chatframe — turn raw chat exports into readable pages">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Privacy — Chatframe">
+  <meta name="twitter:description" content="What Chatframe stores, how AI reconstruction and password-protected share links work, and the controls you have over your data.">
+  <meta name="twitter:image" content="https://chatframe.ssoggy.com/og-image.png">
+  <meta name="twitter:image:alt" content="Chatframe — turn raw chat exports into readable pages">
+  <script src="/theme-boot.js"></script>
+  <link rel="stylesheet" href="/app.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://chatframe.ssoggy.com/#organization",
+        "name": "Chatframe",
+        "url": "https://chatframe.ssoggy.com/",
+        "logo": { "@type": "ImageObject", "url": "https://chatframe.ssoggy.com/apple-touch-icon.png" }
+      },
+      {
+        "@type": "WebPage",
+        "@id": "https://chatframe.ssoggy.com/privacy#webpage",
+        "url": "https://chatframe.ssoggy.com/privacy",
+        "name": "Privacy — Chatframe",
+        "description": "What Chatframe stores, how AI reconstruction and password-protected share links work, and the controls you have over your data.",
+        "isPartOf": { "@id": "https://chatframe.ssoggy.com/#website" },
+        "publisher": { "@id": "https://chatframe.ssoggy.com/#organization" }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Chatframe", "item": "https://chatframe.ssoggy.com/" },
+          { "@type": "ListItem", "position": 2, "name": "Privacy", "item": "https://chatframe.ssoggy.com/privacy" }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body class="site-body">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="Chatframe home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="20" height="20" fill="none">
+            <path d="M25 8H11.5A5.5 5.5 0 0 0 6 13.5v5A5.5 5.5 0 0 0 11.5 24H25" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>
+            <path d="M14 16h9" stroke="var(--brand-accent)" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="brand-word">Chatframe</span>
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-quiet" href="/">Open app</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap site-page">
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Chatframe</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Privacy</span>
+    </nav>
+
+    <header class="page-head">
+      <h1>Privacy</h1>
+      <p class="lede">What Chatframe stores, how AI reconstruction and shared links work, and the controls you have over your data.</p>
+    </header>
+
+    <article class="prose">
+      <p>Chatframe is a small tool for turning a copied chat export into a readable page. There are no accounts, no advertising trackers and no analytics scripts.</p>
+
+      <h2>What stays in your browser</h2>
+      <p>When AI is off, parsing happens entirely in your browser. The current draft is kept in <code>sessionStorage</code> so it survives a refresh in the same tab. Display preferences such as theme, chat style and your display name are kept in <code>localStorage</code>. The delete token for a share link stays in the current tab's session storage.</p>
+
+      <h2>What the server receives</h2>
+      <p>If AI reconstruction is enabled and you choose to use it, the pasted export is sent to the AI provider configured by the deployment operator. The provider's own retention and privacy policy applies.</p>
+      <p>When you create a share link, the browser sends structured conversation data to the server. The server validates it and renders the share page itself. It does not accept raw HTML from the browser.</p>
+
+      <h2>Share links</h2>
+      <p>Share records are stored in a private Vercel Blob store in production, or in <code>data/shares</code> when running locally. Unprotected links store the rendered page. Password-protected links are encrypted at rest with scrypt and AES-256-GCM; the record keeps the password verifier, ciphertext, display theme, optional hint and a hash of the delete token. The conversation title is not stored for protected links.</p>
+      <p>Share pages are served with <code>noindex</code>, <code>no-referrer</code> and a strict content security policy. They are intended to be opened by people who have the link, not discovered by search engines.</p>
+
+      <h2>Passwords</h2>
+      <p>For a protected share link, the password is sent over HTTPS to the server so the page can be decrypted for that view. It is not written back to storage or set as a cookie. For an offline HTML file, encryption happens in the browser and the password never reaches the server. There is no password recovery.</p>
+
+      <h2>Cookies and analytics</h2>
+      <p>Chatframe does not set cookies, use third-party analytics, load external fonts, or include advertising scripts. The app uses only browser storage for the current draft and display preferences, plus standard server request logs used to operate and secure the deployment. Pasted chat content is not written to application logs.</p>
+
+      <h2>Retention and deletion</h2>
+      <p>A share link remains available until it is deleted. New links can be deleted from the share dialog. Older links or records without a delete token can be removed from the Blob store or the local <code>data/shares</code> directory by the deployment operator. Closing the tab clears the current draft from <code>sessionStorage</code>; clearing site data removes local preferences.</p>
+
+      <h2>Changes</h2>
+      <p>This page describes the current behavior of the app. If the storage or AI behavior changes, this page should be updated with it.</p>
+      <p>Last updated: 4 December 2026.</p>
+    </article>
+
+    <footer class="site-footer">
+      <span>Chatframe</span>
+      <nav aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/privacy" aria-current="page">Privacy</a>
+      </nav>
+    </footer>
+  </main>
+</body>
+</html>

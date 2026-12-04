@@ -290,7 +290,8 @@
       avatars: state.showAvatars,
       filter: state.filter,
       interactive: true,
-      aiAvailable: state.ai.available === true
+      aiAvailable: state.ai.available === true,
+      links: true
     };
   }
 
@@ -320,7 +321,7 @@
     els.importBack.hidden = !state.data;
     els.importMe.value = state.meName && state.meName !== 'You' ? state.meName : '';
     setImportError('');
-    document.title = 'New conversation · Chatframe';
+    document.title = 'Chatframe — turn chat exports into readable pages';
     updateImportUI();
     window.scrollTo(0, 0);
     var shouldFocus = !options || options.focus !== false;

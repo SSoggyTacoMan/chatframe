@@ -19,8 +19,6 @@
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
     moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>',
     printer: '<path d="M6 9V4h12v5"/><rect x="4" y="9" width="16" height="7" rx="2"/><path d="M8 16h8v4H8z"/>',
-    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/>',
-    download: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M5 20h14"/>'
   };
 
   function esc(value) {
@@ -337,8 +335,15 @@
 
     var styleClass = (view.style === 'feed' ? ' feed' : '') + (view.avatars === false ? ' no-avatars' : '');
     var people = renderPeople(data, ctx, view);
+    var breadcrumb = view.breadcrumb
+      ? '<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/">Chatframe</a><span aria-hidden="true">/</span><span aria-current="page">Shared conversation</span></nav>'
+      : '';
+    var footer = view.links
+      ? 'Made with <a href="/">Chatframe</a> · <a href="/privacy">Privacy</a>'
+      : 'Made with Chatframe';
 
     return '<div class="overview' + styleClass + '" id="sheet">' +
+      breadcrumb +
       '<header class="sheet-head">' +
         '<p class="source-badge"><span class="source-dot"></span>' + esc(data.sourceLabel || 'Copied chat') + '</p>' +
         '<div class="sheet-title-row">' +
@@ -367,7 +372,7 @@
           renderDetails(data) +
         '</aside>' +
       '</div>' +
-      '<footer class="sheet-foot">Made with Chatframe</footer>' +
+      '<footer class="sheet-foot">' + footer + '</footer>' +
     '</div>';
   }
 

@@ -3,21 +3,78 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Paste a raw chat export and turn it into a clean, readable conversation.">
+  <meta name="description" content="Paste a raw Snapchat, WhatsApp, Discord or Slack export and turn it into a readable, shareable conversation. AI is optional, passwords are supported.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://chatframe.ssoggy.com/">
   <meta name="theme-color" content="#f5f6f8">
   <meta name="color-scheme" content="light dark">
+  <meta name="application-name" content="Chatframe">
+  <meta name="apple-mobile-web-app-title" content="Chatframe">
+  <link rel="manifest" href="site.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <title>Chatframe — make a pasted chat readable</title>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Chatframe">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="Chatframe — turn chat exports into readable pages">
+  <meta property="og:description" content="Paste a raw chat export. Chatframe restores speakers, timestamps and replies, then gives you a page to edit and share.">
+  <meta property="og:url" content="https://chatframe.ssoggy.com/">
+  <meta property="og:image" content="https://chatframe.ssoggy.com/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Chatframe — turn raw chat exports into readable pages">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Chatframe — turn chat exports into readable pages">
+  <meta name="twitter:description" content="Paste a raw chat export. Chatframe restores speakers, timestamps and replies, then gives you a page to edit and share.">
+  <meta name="twitter:image" content="https://chatframe.ssoggy.com/og-image.png">
+  <meta name="twitter:image:alt" content="Chatframe — turn raw chat exports into readable pages">
+  <title>Chatframe — turn chat exports into readable pages</title>
   <script src="theme-boot.js"></script>
   <link rel="stylesheet" href="app.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://chatframe.ssoggy.com/#organization",
+        "name": "Chatframe",
+        "url": "https://chatframe.ssoggy.com/",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://chatframe.ssoggy.com/apple-touch-icon.png"
+        }
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://chatframe.ssoggy.com/#website",
+        "url": "https://chatframe.ssoggy.com/",
+        "name": "Chatframe",
+        "publisher": { "@id": "https://chatframe.ssoggy.com/#organization" }
+      },
+      {
+        "@type": "WebApplication",
+        "@id": "https://chatframe.ssoggy.com/#app",
+        "name": "Chatframe",
+        "url": "https://chatframe.ssoggy.com/",
+        "description": "Turn raw chat exports into readable, shareable conversation pages.",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript",
+        "publisher": { "@id": "https://chatframe.ssoggy.com/#organization" },
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "image": "https://chatframe.ssoggy.com/og-image.png"
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="#" id="brand-link" aria-label="Chatframe home">
+      <a class="brand" href="/" id="brand-link" aria-label="Chatframe home">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 32 32" width="20" height="20" fill="none">
             <path d="M25 8H11.5A5.5 5.5 0 0 0 6 13.5v5A5.5 5.5 0 0 0 11.5 24H25" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>
@@ -69,17 +126,7 @@
             </div>
             <div class="composer-body">
               <div class="paste-well" id="paste-well">
-                <textarea id="raw-input" spellcheck="false" autocomplete="off" maxlength="200000" placeholder="Paste the whole export, exactly as copied. Formatting can stay messy.
-
-Sam — Today at 6:50 PM
-are we still on for tomorrow?
-
-Alex
-6:52 PM
-yes, I booked a table for 3
-
-Sam — Today at 6:53 PM
-perfect, I'll invite Jo"></textarea>
+                <textarea id="raw-input" spellcheck="false" autocomplete="off" maxlength="200000" placeholder="Paste the whole export here. Names, timestamps, quote blocks and system lines can stay exactly as they are."></textarea>
                 <div class="paste-meta"><span id="paste-format">Auto-detect</span><span class="paste-meta-right"><span id="char-count">0 characters</span><button class="btn-link" id="clear-raw" type="button" hidden>Clear</button></span></div>
               </div>
 
@@ -127,7 +174,7 @@ perfect, I'll invite Jo"></textarea>
 
           <div class="import-foot">
             <span>Text pastes, .txt files, or drag a file onto the paste box</span>
-            <span>No account needed</span>
+            <span><a href="/privacy">Privacy</a> · No account needed</span>
           </div>
         </section>
 

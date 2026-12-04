@@ -1,2 +1,8 @@
 User-agent: *
-Disallow: /
+Allow: /
+Allow: /privacy
+Disallow: /s/
+Disallow: /api/
+Disallow: /404.html
+
+Sitemap: https://chatframe.ssoggy.com/sitemap.xml

@@ -2,7 +2,7 @@
 
 Paste a raw chat export and get a clean, read-only chat page. The server-side AI restores speakers, timestamps, reply quotes and system events; the app renders them as a readable conversation with participant stats. Share the result as a link with an optional password, download a self-contained HTML file, or print it to PDF.
 
-**Live:** <https://chatframe.ssoggy.com>
+**Live:** <https://chatframe.ssoggy.com> (custom domain, verified on Vercel)
 
 No chat content is bundled with the project. The app opens on an empty paste screen.
 
@@ -16,6 +16,8 @@ npm start
 ```
 
 Open <http://localhost:3000>. Locally, share records are stored as JSON files under `data/shares`.
+
+Local development serves the readable files in `public/`. Run `npm run build` to emit the production bundle in `dist/`: static files are copied and CSS/JS are minified with esbuild, with no source maps.
 
 Without an AI key, the app still works with its built-in parser for Snapchat, WhatsApp, Discord and `Name: message` copies. AI actions show a clear message until the server is configured.
 
@@ -50,7 +52,7 @@ For a fresh deployment:
 3. Add `OPENAI_API_KEY` only if you want AI enabled.
 4. Deploy.
 
-Static files live in `public/`; API routes are Vercel Functions in `api/`. Share links require persistent storage. If `BLOB_READ_WRITE_TOKEN` is missing on Vercel, link creation is disabled in the UI and the offline file still works.
+Static source files live in `public/`; `npm run build` emits the minified `dist/` output that Vercel serves. API routes are Vercel Functions in `api/`. Share links require persistent storage. If `BLOB_READ_WRITE_TOKEN` is missing on Vercel, link creation is disabled in the UI and the offline file still works.
 
 ## What happens
 
@@ -100,7 +102,9 @@ lib/app.js         request routing, AI proxy, share rendering, password encrypti
 lib/store.js       local filesystem / private Vercel Blob storage
 lib/gate-css.js    CSS for the server-rendered password gate
 scripts/dev-server.js  local Node server entry
-vercel.json        static output, rewrites, headers, function limits
+scripts/build.js     copies public/ to dist/ and minifies CSS/JS
+vercel.json        dist output, rewrites, headers, function limits
+dist/              generated production static output (gitignored)
 data/              local share storage only (gitignored)
 ```
 
