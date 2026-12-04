@@ -1,5 +1,19 @@
 # Chatframe
 
+> [!WARNING]
+> ## 🚨 This is 100% AI-generated vibecode
+>
+> **Yes, it's AI slop. I know. Every line of this project was written by AI, prompted by a human who kept saying "yeah that looks good" and "make it prettier".** There was no careful architecture review, no senior engineer looking over my shoulder, and definitely no "let me think about the edge cases first."
+>
+> It works (mostly), it's useful (sometimes), and it is held together by hope, vibes, and an unreasonable number of `try/catch` blocks.
+>
+> - Expect bugs, weird decisions, and code that confidently does the wrong thing.
+> - Do **not** treat this as a reference implementation or a security standard.
+> - It has **not** been professionally audited. Read the code yourself before trusting it with anything important.
+> - No warranty, no support, no promises. It's MIT-licensed — take it, fork it, fix it, laugh at it.
+>
+> AI wrote this. AI will probably rewrite it. AI AI AI. 🤖
+
 Paste a raw chat export and get a clean, read-only chat page. The server-side AI restores speakers, timestamps, reply quotes and system events; the app renders them as a readable conversation with participant stats. Share the result as a link with an optional password, download a self-contained HTML file, or print it to PDF.
 
 **Live:** <https://chatframe.ssoggy.com> (custom domain, verified on Vercel)
