@@ -128,3 +128,4 @@ AI endpoints are rate-limited per IP; the parse endpoint accepts up to 60,000 ch
 - AI quality depends on the configured model. The prompt is written for faithful reconstruction, not summarization; check the output.
 - No analytics, no external fonts, no CDN assets.
 - Dependencies are pinned and audited. The app uses `@vercel/blob@2.4.0` for private share storage.
+- The brand icon is `ChatCenteredTextFill` from Phosphor Icons (MIT). See `THIRD_PARTY_NOTICES.md`.
