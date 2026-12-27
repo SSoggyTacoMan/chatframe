@@ -1,317 +1,321 @@
-/* Chatframe app — local-first chat importer, document view and exporter. */
+/* Chatframe app: paste, read, share. */
 (function () {
   'use strict';
 
-  var $ = function (selector, root) { return (root || document).querySelector(selector); };
-  var $$ = function (selector, root) { return Array.prototype.slice.call((root || document).querySelectorAll(selector)); };
+  var $ = function (selector) { return document.querySelector(selector); };
+  var $$ = function (selector) { return Array.prototype.slice.call(document.querySelectorAll(selector)); };
 
   var SETTINGS_KEY = 'chatframe.settings.v1';
-  var OLD_AI_KEY = 'chatframe.ai.v1';
   var SESSION_KEY = 'chatframe.session.v3';
-  var LEGACY_SESSION_KEY = 'chatframe.session.v2';
-  var OLD_SESSION_KEYS = ['chatframe.session.v1'];
   var PBKDF2_ITERATIONS = 600000;
   var AI_TIMEOUT_MS = 65000;
-  var AI_PARSE_TIMEOUT_MS = 95000;
   var AI_MAX_CHARS = 60000;
   var MAX_RAW_CHARS = 200000;
-  var appCssPromise = null;
+  var FONT_FILES = [
+    ['/fonts/atkinson-latin.woff2', false], ['/fonts/archivo-latin.woff2', false],
+    ['/fonts/atkinson-latin-ext.woff2', true], ['/fonts/archivo-latin-ext.woff2', true]
+  ];
 
   var state = {
-    view: 'doc',
+    view: 'import',
     data: null,
     title: '',
     summary: '',
     meName: 'You',
-    theme: 'light',
-    style: 'bubbles',
-    showAvatars: true,
     meKey: '',
-    filter: null,
-    raw: '',
-    backend: null,
-    shares: null,
-    ai: { available: null, model: '' },
+    theme: 'light',
+    style: 'feed',
+    showAvatars: false,
+    useAI: false,
+    filter: '',
+    query: '',
+    server: { ai: null, shares: null },
+    abort: null,
+    summarising: false,
     shareMode: 'link',
-    useAI: true,
-    importing: false,
-    aiLoading: false,
-    lastShare: null
+    lastShare: null,
+    manage: null
   };
 
   var els = {};
-  var sessionTimer = null;
-  var toastTimer = null;
-  var detectTimer = null;
-
-  function init() {
-    cacheElements();
-    hydrateIcons(document);
-    loadSettings();
-    applyTheme();
-    bindEvents();
-
-    var restored = restoreSession();
-    if (restored) {
-      renderDoc({ scroll: false });
-    } else {
-      showImport({ focus: false });
-    }
-    checkHealth();
-  }
-
-  function cacheElements() {
-    els.docView = $('#doc-view');
-    els.docMount = $('#doc-mount');
-    els.importView = $('#import-view');
-    els.importBack = $('#import-back');
-    els.docActions = $('#doc-actions');
-    els.themeBtn = $('#theme-btn');
-    els.designBtn = $('#design-btn');
-    els.exportBtn = $('#export-btn');
-    els.newBtn = $('#new-btn');
-    els.brandLink = $('#brand-link');
-    els.rawInput = $('#raw-input');
-    els.pasteWell = $('#paste-well');
-    els.detectBadge = $('#detect-badge');
-    els.detectLabel = $('#detect-label');
-    els.pasteFormat = $('#paste-format');
-    els.charCount = $('#char-count');
-    els.importMe = $('#import-me');
-    els.formatSelect = $('#format-select');
-    els.createBtn = $('#create-btn');
-    els.uploadBtn = $('#upload-btn');
-    els.fileInput = $('#file-input');
-    els.importMicroText = $('#import-micro-text');
-    els.useAIToggle = $('#use-ai-toggle');
-    els.useAITitle = $('#use-ai-title');
-    els.aiImportDesc = $('#ai-import-desc');
-    els.importStatus = $('#import-status');
-    els.importStatusText = $('#import-status-text');
-    els.importError = $('#import-error');
-    els.clearRaw = $('#clear-raw');
-    els.createLabel = $('#create-label');
-    els.useAIRow = $('.use-ai-row');
-    els.createIcon = els.createBtn ? $('[data-icon]', els.createBtn) : null;
-    els.designDialog = $('#design-dialog');
-    els.themeChoices = $('#theme-choices');
-    els.styleChoices = $('#style-choices');
-    els.avatarChoices = $('#avatar-choices');
-    els.meNameInput = $('#me-name-input');
-    els.exportDialog = $('#export-dialog');
-    els.shareTabs = $$('.share-tab');
-    els.shareLinkPanel = $('#share-link-panel');
-    els.shareFilePanel = $('#share-file-panel');
-    els.shareTargetLabel = $('#share-target-label');
-    els.shareTargetSub = $('#share-target-sub');
-    els.shareProtectedTag = $('#share-protected-tag');
-    els.shareServerNote = $('#share-server-note');
-    els.shareResult = $('#share-result');
-    els.shareResultHead = $('#share-result-head');
-    els.shareResultStatus = $('#share-result-status');
-    els.shareManage = $('#share-manage');
-    els.deleteLink = $('#delete-link');
-    els.deleteConfirm = $('#delete-confirm');
-    els.deleteConfirmBtn = $('#delete-confirm-btn');
-    els.deleteCancelBtn = $('#delete-cancel-btn');
-    els.shareUrl = $('#share-url');
-    els.copyLinkBtn = $('#copy-link');
-    els.openLink = $('#open-link');
-    els.shareResultNote = $('#share-result-note');
-    els.lockToggle = $('#lock-toggle');
-    els.lockSub = $('#lock-sub');
-    els.lockFields = $('#lock-fields');
-    els.exportPassword = $('#export-password');
-    els.exportConfirm = $('#export-confirm');
-    els.exportHint = $('#export-hint');
-    els.exportError = $('#export-error');
-    els.exportFileLabel = $('#export-file-label');
-    els.exportNote = $('#export-note');
-    els.createLinkBtn = $('#create-link-btn');
-    els.downloadBtn = $('#download-btn');
-    els.printBtn = $('#print-btn');
-    els.toast = $('#toast');
-    els.toastIcon = $('#toast-icon');
-    els.toastText = $('#toast-text');
-  }
+  var sessionTimer, toastTimer, previewTimer;
 
   /* ------------------------------------------------------------
-     Icons + settings
+     Storage
      ------------------------------------------------------------ */
 
-  function hydrateIcons(root) {
-    $$('[data-icon]', root).forEach(function (el) {
-      var size = parseInt(el.getAttribute('data-icon-size'), 10) || 15;
-      el.innerHTML = ChatRenderer.icon(el.getAttribute('data-icon'), size);
-    });
-  }
-
-  function setIcon(el, name) {
-    if (!el) return;
-    el.setAttribute('data-icon', name);
-    var size = parseInt(el.getAttribute('data-icon-size'), 10) || 15;
-    el.innerHTML = ChatRenderer.icon(name, size);
-  }
-
-  function readJSON(store, key, fallback) {
+  function readJSON(store, key) {
     try {
-      var raw = store.getItem(key);
-      if (!raw) return fallback;
-      return JSON.parse(raw);
-    } catch (err) {
-      return fallback;
+      return JSON.parse(window[store].getItem(key));
+    } catch (error) {
+      return null;
     }
   }
 
-  function writeJSON(store, key, value) {
+  function writeStored(store, key, value) {
     try {
-      store.setItem(key, JSON.stringify(value));
-      return true;
-    } catch (err) {
-      return false;
-    }
+      if (value === null) window[store].removeItem(key);
+      else window[store].setItem(key, JSON.stringify(value));
+    } catch (error) { /* private mode or quota: the app still works */ }
   }
 
   function loadSettings() {
-    var s = readJSON(localStorage, SETTINGS_KEY, {}) || {};
-    var storedTheme = s.theme === 'dark' || s.theme === 'midnight' ? 'dark' : s.theme === 'light' ? 'light' : '';
-    var prefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    state.theme = storedTheme || (prefersDark ? 'dark' : 'light');
-    state.style = s.style === 'feed' ? 'feed' : 'bubbles';
-    state.showAvatars = s.avatars !== false;
+    var s = readJSON('localStorage', SETTINGS_KEY) || {};
+    state.theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    state.style = s.style === 'bubbles' && s.v === 2 ? 'bubbles' : 'feed';
+    state.showAvatars = s.v === 2 && s.avatars === true;
+    state.useAI = s.useAI === true;
     state.meName = typeof s.meName === 'string' && s.meName.trim() ? s.meName.trim() : 'You';
-    // An earlier build stored a browser-side AI key and a demo transcript.
-    // Remove both now that AI runs on the server and no demo is included.
-    try { localStorage.removeItem(OLD_AI_KEY); } catch (err) { /* ignore */ }
-    OLD_SESSION_KEYS.forEach(function (key) {
-      try { sessionStorage.removeItem(key); } catch (err) { /* ignore */ }
-    });
   }
 
   function saveSettings() {
-    writeJSON(localStorage, SETTINGS_KEY, {
+    writeStored('localStorage', SETTINGS_KEY, {
+      v: 2,
       theme: state.theme,
       style: state.style,
       avatars: state.showAvatars,
+      useAI: state.useAI,
       meName: state.meName
     });
   }
 
-  function applyTheme() {
-    document.documentElement.setAttribute('data-theme', state.theme);
-    var meta = $('meta[name="theme-color"]');
-    if (meta) {
-      var bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
-      if (bg) meta.setAttribute('content', bg);
-    }
-    if (els.themeBtn) {
-      setIcon($('[data-icon]', els.themeBtn), state.theme === 'dark' ? 'sun' : 'moon');
-      els.themeBtn.setAttribute('aria-label', state.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
-    }
-    syncThemeControls();
-  }
-
-  /* ------------------------------------------------------------
-     Session
-     ------------------------------------------------------------ */
-
-  function restoreSession() {
-    var s = readJSON(sessionStorage, SESSION_KEY, null);
-    if (!s) s = readJSON(sessionStorage, LEGACY_SESSION_KEY, null);
-    if (!s || s.version !== 1 || !s.data || !Array.isArray(s.data.messages) || !s.data.messages.length) {
-      return false;
-    }
-    if (!s.data.participants || !s.data.stats) return false;
-    state.title = typeof s.title === 'string' && s.title.trim() ? s.title.trim() : 'Conversation';
-    state.summary = typeof s.summary === 'string' ? s.summary : '';
-    state.meName = typeof s.meName === 'string' && s.meName.trim() ? s.meName.trim() : state.meName;
-    state.raw = typeof s.raw === 'string' ? s.raw : '';
-    state.meKey = typeof s.meKey === 'string' ? s.meKey : '';
-    state.lastShare = normalizeLastShare(s.lastShare);
-    state.filter = null;
-    try {
-      // Rebuild normalizes aliases and stats, including sessions saved
-      // before duplicate-name merging existed.
-      state.data = ChatParser.rebuild(s.data, { meName: state.meName });
-    } catch (err) {
-      return false;
-    }
-    try { sessionStorage.removeItem(LEGACY_SESSION_KEY); } catch (err) { /* ignore */ }
-    saveSessionNow();
-    return true;
-  }
-
-  function scheduleSessionSave() {
+  function saveSession() {
     clearTimeout(sessionTimer);
-    sessionTimer = setTimeout(saveSessionNow, 350);
+    sessionTimer = setTimeout(saveSessionNow, 300);
   }
 
   function saveSessionNow() {
     clearTimeout(sessionTimer);
     if (!state.data) return;
-    writeJSON(sessionStorage, SESSION_KEY, {
+    writeStored('sessionStorage', SESSION_KEY, {
       version: 1,
       data: state.data,
       title: state.title,
       summary: state.summary,
       meName: state.meName,
       meKey: state.meKey,
-      raw: state.raw,
-      lastShare: state.lastShare,
-      savedAt: Date.now()
+      lastShare: state.lastShare
     });
   }
 
-  function normalizeLastShare(value) {
-    if (!value || typeof value !== 'object') return null;
-    if (typeof value.id !== 'string' || !/^[A-Za-z0-9_-]{8,32}$/.test(value.id)) return null;
-    if (typeof value.token !== 'string' || value.token.length < 16 || value.token.length > 200) return null;
-    if (typeof value.url !== 'string' || !value.url || value.url.length > 500) return null;
-    return {
-      id: value.id,
-      token: value.token,
-      url: value.url,
-      protected: !!value.protected,
-      createdAt: typeof value.createdAt === 'string' ? value.createdAt : ''
-    };
+  function restoreSession() {
+    var s = readJSON('sessionStorage', SESSION_KEY);
+    if (!s || s.version !== 1 || !s.data || !Array.isArray(s.data.messages) || !s.data.messages.length) return false;
+    try {
+      state.data = ChatParser.rebuild(s.data, { meName: s.meName || state.meName });
+    } catch (error) {
+      return false;
+    }
+    state.title = String(s.title || '').trim() || 'Conversation';
+    state.summary = String(s.summary || '');
+    state.meName = String(s.meName || state.meName);
+    state.meKey = String(s.meKey || '');
+    state.lastShare = s.lastShare && s.lastShare.id && s.lastShare.token && /^https?:\/\//i.test(s.lastShare.url) ? s.lastShare : null;
+    return true;
   }
 
   /* ------------------------------------------------------------
-     Rendering
+     Small UI helpers
      ------------------------------------------------------------ */
 
-  function viewOptions() {
-    return {
+  function setIcon(el, name) {
+    el.setAttribute('data-icon', name);
+    el.innerHTML = ChatRenderer.icon(name, 18);
+  }
+
+  function toast(message, isError) {
+    clearTimeout(toastTimer);
+    els.toast.textContent = message;
+    els.toast.classList.toggle('is-error', !!isError);
+    els.toast.classList.add('is-visible');
+    toastTimer = setTimeout(function () { els.toast.classList.remove('is-visible'); }, Math.max(3000, message.length * 65));
+  }
+
+  function count(value, word) {
+    return new Intl.NumberFormat('en-US').format(value) + ' ' + word + (value === 1 ? '' : 's');
+  }
+
+  function copyText(text, done, field) {
+    var fail = function () {
+      if (field) { field.focus(); field.select(); }
+      toast('Copying is blocked here. Select the text and copy it.', true);
+    };
+    if (!navigator.clipboard) return fail();
+    navigator.clipboard.writeText(text).then(function () { toast(done); }, fail);
+  }
+
+  async function requestJSON(url, options, failure) {
+    var response;
+    try {
+      response = await fetch(url, options);
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+      throw new Error('Could not reach the server. Check your connection and try again.');
+    }
+    var data = null;
+    try { data = await response.json(); } catch (error) { /* not JSON */ }
+    if (!response.ok || !data) {
+      throw Object.assign(new Error((data && data.error) || failure), { status: response.status });
+    }
+    return data;
+  }
+
+  function applyTheme() {
+    document.documentElement.setAttribute('data-theme', state.theme);
+    var meta = $('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', state.theme === 'dark' ? '#0e1311' : '#f1f3ee');
+    setIcon(els.themeBtn.firstElementChild, state.theme === 'dark' ? 'sun' : 'moon');
+    els.themeBtn.setAttribute('aria-label', state.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
+  }
+
+  /* ------------------------------------------------------------
+     Transcript view
+     ------------------------------------------------------------ */
+
+  function viewOptions(extra) {
+    return Object.assign({
       title: state.title,
       summary: state.summary,
       meName: state.meName,
-      meKey: state.meKey || '',
+      meKey: state.meKey,
       style: state.style,
       avatars: state.showAvatars,
       filter: state.filter,
+      query: state.query,
       interactive: true,
-      aiAvailable: state.ai.available === true,
+      aiAvailable: state.server.ai === true,
       links: true
-    };
+    }, extra);
   }
 
   function renderDoc(options) {
-    if (!state.data) {
-      showImport({ focus: false });
-      return;
-    }
     state.view = 'doc';
     els.importView.hidden = true;
     els.docView.hidden = false;
-    els.docMount.innerHTML = ChatRenderer.renderSheet(state.data, viewOptions());
     els.docActions.hidden = false;
-    syncTopbar();
-    if (options && options.scroll) window.scrollTo(0, 0);
+    els.docView.innerHTML = ChatRenderer.renderSheet(state.data, viewOptions());
+    els.docView.classList.toggle('is-fresh', !!(options && options.fresh));
+    syncResultCount();
+    document.title = (state.title || 'Conversation') + ' · Chatframe';
+    if (options && options.fresh) window.scrollTo(0, 0);
   }
 
-  function syncTopbar() {
-    if (state.view === 'doc') document.title = (state.title || 'Conversation') + ' · Chatframe';
+  /* Filtering only replaces the list, so the search box keeps focus. */
+  function renderTurns() {
+    els.docView.classList.remove('is-fresh');
+    $('#turns').innerHTML = ChatRenderer.renderTurns(state.data, viewOptions());
+    $$('[data-filter]').forEach(function (chip) {
+      chip.setAttribute('aria-pressed', String(chip.getAttribute('data-filter') === state.filter));
+    });
+    syncResultCount();
   }
+
+  function syncResultCount() {
+    var target = $('#result-count');
+    if (!target) return;
+    target.textContent = state.filter || state.query.trim()
+      ? 'Showing ' + ChatRenderer.countVisible(state.data, viewOptions()) + ' of ' + count(state.data.stats.totalMessageCount, 'message')
+      : '';
+  }
+
+  function clearFilters() {
+    state.filter = '';
+    state.query = '';
+    var search = $('#search');
+    if (search) search.value = '';
+    renderTurns();
+  }
+
+  function rebuild() {
+    state.data = ChatParser.rebuild(state.data, { meName: state.meName });
+    if (!state.data.participants.some(function (p) { return p.key === state.meKey; })) state.meKey = inferMeKey(state.data, state.meName);
+  }
+
+  function assignContext(idList, key) {
+    var participant = state.data.participants.filter(function (p) { return p.key === key; })[0];
+    if (!participant) return;
+    var wanted = idList.split(',');
+    state.data.messages.forEach(function (message) {
+      if (message.type !== 'context' || wanted.indexOf(message.id) === -1) return;
+      Object.assign(message, {
+        type: 'message', senderRaw: participant.raw || participant.name, senderKey: participant.key,
+        time: '', timeShort: '', minutes: null, hasMeridiem: false, date: '', dayLabel: '',
+        quotes: [], preview: null, attachment: false
+      });
+    });
+    rebuild();
+    saveSession();
+    renderDoc();
+  }
+
+  function bindDocEvents() {
+    els.docView.addEventListener('click', function (event) {
+      var chip = event.target.closest('[data-filter]');
+      if (chip) {
+        state.filter = chip.getAttribute('data-filter');
+        renderTurns();
+      } else if (event.target.closest('[data-clear-filters]')) {
+        clearFilters();
+      } else if (event.target.closest('#ai-summary-btn')) {
+        summarise();
+      } else if (event.target.closest('.map a') && (state.filter || state.query)) {
+        clearFilters();
+      }
+    });
+
+    els.docView.addEventListener('change', function (event) {
+      if (event.target.id === 'you-select') {
+        state.meKey = event.target.value;
+        saveSession();
+        renderDoc();
+      } else if (event.target.hasAttribute('data-assign')) {
+        assignContext(event.target.getAttribute('data-assign'), event.target.value);
+      }
+    });
+
+    els.docView.addEventListener('input', function (event) {
+      if (event.target.id === 'search') {
+        state.query = event.target.value;
+        renderTurns();
+        return;
+      }
+      var editable = event.target.closest('[data-edit]');
+      if (!editable) return;
+      if (editable.getAttribute('data-edit') === 'title') {
+        state.title = editable.textContent.replace(/\s+/g, ' ').trim().slice(0, 200) || 'Conversation';
+        document.title = state.title + ' · Chatframe';
+      } else {
+        state.summary = editable.innerText.trim().slice(0, 2000);
+      }
+      saveSession();
+    });
+
+    els.docView.addEventListener('focusout', function (event) {
+      var editable = event.target.closest('[data-edit]');
+      if (!editable) return;
+      if (editable.getAttribute('data-edit') === 'title') editable.textContent = state.title;
+      else if (!state.summary) editable.textContent = '';
+    });
+
+    els.docView.addEventListener('keydown', function (event) {
+      var editable = event.target.closest('[data-edit]');
+      if (!editable) return;
+      if (event.key === 'Escape' || (event.key === 'Enter' && editable.getAttribute('data-edit') === 'title')) {
+        event.preventDefault();
+        editable.blur();
+      }
+    });
+
+    els.docView.addEventListener('paste', function (event) {
+      if (!event.target.closest('[data-edit]')) return;
+      event.preventDefault();
+      document.execCommand('insertText', false, event.clipboardData.getData('text/plain'));
+    });
+  }
+
+  /* ------------------------------------------------------------
+     Paste screen
+     ------------------------------------------------------------ */
 
   function showImport(options) {
     state.view = 'import';
@@ -319,1420 +323,724 @@
     els.importView.hidden = false;
     els.docActions.hidden = true;
     els.importBack.hidden = !state.data;
-    els.importMe.value = state.meName && state.meName !== 'You' ? state.meName : '';
-    setImportError('');
-    document.title = 'Chatframe — turn chat exports into readable pages';
-    updateImportUI();
+    els.draftNote.hidden = !state.data;
+    els.importMe.value = state.meName !== 'You' ? state.meName : '';
+    els.importError.textContent = '';
+    document.title = 'Chatframe: turn a pasted chat into a readable transcript';
+    syncImport();
+    updatePreview();
     window.scrollTo(0, 0);
-    var shouldFocus = !options || options.focus !== false;
-    if (shouldFocus) {
-      setTimeout(function () {
-        if (!els.rawInput.value.trim()) {
-          els.rawInput.focus({ preventScroll: true });
-        } else {
-          els.rawInput.focus({ preventScroll: true });
-          els.rawInput.select();
-        }
-      }, 40);
+    if (options && options.focus) els.rawInput.focus({ preventScroll: true });
+  }
+
+  function willUseAI() {
+    return state.server.ai === true && state.useAI && els.rawInput.value.length <= AI_MAX_CHARS;
+  }
+
+  function syncImport() {
+    var raw = els.rawInput.value;
+    var busy = !!state.abort;
+    var tooLong = state.useAI && raw.length > AI_MAX_CHARS;
+    els.useAI.disabled = state.server.ai !== true || busy;
+    els.useAI.checked = state.server.ai === true && state.useAI;
+    var description;
+    if (state.server.ai === null) description = 'Checking whether this server has AI…';
+    else if (!state.server.ai) description = 'Not available on this server. Your chat is read in this browser.';
+    else if (!state.useAI) description = 'Off. Your chat is read in this browser and not sent anywhere.';
+    else if (tooLong) description = 'This chat is over the 60,000 character AI limit, so it will be read in this browser.';
+    else description = 'On. When you open the transcript, the text is sent to this server’s AI provider.';
+    els.aiDesc.textContent = description;
+    els.charCount.textContent = count(raw.length, 'character');
+    els.clearRaw.hidden = !raw || busy;
+    els.createBtn.disabled = busy || !raw.trim();
+    els.createBtn.textContent = busy ? 'Working…' : willUseAI() ? 'Send to AI and open' : 'Open transcript';
+    els.busy.hidden = !busy;
+    [els.rawInput, els.uploadBtn, els.importMe].forEach(function (el) { el.disabled = busy; });
+    els.formatSelect.disabled = busy || willUseAI();
+  }
+
+  function parseLocally(raw) {
+    try {
+      return ChatParser.parse(raw, {
+        format: willUseAI() ? 'auto' : els.formatSelect.value,
+        meName: els.importMe.value.trim() || 'You'
+      });
+    } catch (error) {
+      return null;
     }
   }
 
-  function syncThemeControls() {
-    if (!els.themeChoices) return;
-    $$('[data-theme-choice]', els.themeChoices).forEach(function (button) {
-      button.classList.toggle('is-active', button.getAttribute('data-theme-choice') === state.theme);
-    });
+  function updatePreview() {
+    var raw = els.rawInput.value.slice(0, MAX_RAW_CHARS).trim();
+    if (!raw) {
+      els.detect.textContent = '';
+      els.proof.innerHTML = '<div class="proof-empty"><p>As you paste, the first lines show up here, so you can check the names are right before going on.</p>' +
+        '<i style="width:28%"></i><i style="width:82%"></i><i style="width:64%"></i><i style="width:22%"></i><i style="width:71%"></i></div>';
+      return;
+    }
+    var parsed = parseLocally(raw);
+    if (!parsed || parsed.error) {
+      els.detect.textContent = 'Format not recognised';
+      els.proof.innerHTML = '<div class="proof-empty"><p>No messages found yet. Paste a bit more, choose the format by hand' +
+        (state.server.ai ? ', or turn on AI clean-up for messy copies.' : '. Lines like “Sam: hello” always work.') + '</p></div>';
+      return;
+    }
+    var total = parsed.stats.totalMessageCount;
+    var source = parsed.detected.label === 'Unknown' ? 'Unsure of format' : parsed.detected.label;
+    els.detect.textContent = source + ' · ' + count(total, 'message') + ' · ' + count(parsed.participants.length, 'name');
+    var shown = parsed.messages.slice(0, 8);
+    els.proof.innerHTML = '<div class="proof sheet-preview style-script no-initials" inert><ol class="turns">' +
+      ChatRenderer.renderTurns(Object.assign({}, parsed, { messages: shown }), { meName: els.importMe.value.trim() || 'You' }) +
+      '</ol></div>' +
+      (parsed.messages.length > shown.length ? '<p class="proof-more">and ' + (parsed.messages.length - shown.length) + ' more lines</p>' : '');
   }
 
-  function syncDesignControls() {
-    syncThemeControls();
-    if (els.styleChoices) {
-      $$('.style-choice', els.styleChoices).forEach(function (button) {
-        button.classList.toggle('is-active', button.getAttribute('data-style-choice') === state.style);
-      });
+  function onRawChanged() {
+    els.importError.textContent = '';
+    syncImport();
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(updatePreview, els.rawInput.value.length > 20000 ? 500 : 150);
+  }
+
+  function setRawText(text) {
+    if (text.length > MAX_RAW_CHARS) toast('Only the first 200,000 characters were kept.', true);
+    els.rawInput.value = text.slice(0, MAX_RAW_CHARS);
+    onRawChanged();
+  }
+
+  function readTextFile(file) {
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) return toast('That file is over 5 MB. Split it into smaller parts.', true);
+    file.text().then(function (text) {
+      // A NUL byte means this is not text (a zip or photo, say).
+      if (text.indexOf('\u0000') !== -1) return toast('That is not a text file. Unzip the export and pick the .txt inside.', true);
+      setRawText(text);
+    }, function () { toast('Could not read that file.', true); });
+  }
+
+  function inferMeKey(data, meName) {
+    var marked = data.participants.filter(function (p) { return p.isMe; })[0];
+    if (marked) return marked.key;
+    var key = ChatParser.nameKey(meName);
+    return key !== 'you' && data.participants.some(function (p) { return p.key === key; }) ? key : '';
+  }
+
+  function defaultTitle(data, meKey) {
+    var others = data.participants.filter(function (p) { return meKey ? p.key !== meKey : !p.isMe; });
+    var names = others.slice(0, 3).map(function (p) { return p.name.charAt(0).toUpperCase() + p.name.slice(1); });
+    if (!names.length) return 'Conversation';
+    if (others.length > 3) return 'Chat with ' + names.join(', ') + ' and others';
+    return (others.length < data.participants.length ? 'Chat with ' : 'Chat between ') + names.join(others.length === 2 ? ' and ' : ', ');
+  }
+
+  async function createTranscript() {
+    if (state.abort) return;
+    var raw = els.rawInput.value.slice(0, MAX_RAW_CHARS).trim();
+    if (!raw) return els.rawInput.focus();
+    var meName = els.importMe.value.trim() || 'You';
+    var result = null;
+    var aiProblem = '';
+    els.importError.textContent = '';
+
+    if (willUseAI()) {
+      var controller = new AbortController();
+      var started = Date.now();
+      var tick = function () {
+        els.busyText.textContent = 'The AI is reading the chat… ' + Math.round((Date.now() - started) / 1000) + 's (usually under a minute)';
+      };
+      var ticker = setInterval(tick, 1000);
+      var timeout = setTimeout(function () { controller.abort(); }, AI_TIMEOUT_MS);
+      state.abort = controller;
+      tick();
+      syncImport();
+      try {
+        result = await requestJSON('/api/ai/parse', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: raw, meName: meName }),
+          signal: controller.signal
+        }, 'The AI could not read this chat.');
+        if (!result.overview) throw new Error('The AI returned nothing usable.');
+      } catch (error) {
+        result = null;
+        aiProblem = error.name === 'AbortError' ? 'AI stopped.' : error.message;
+      }
+      clearInterval(ticker);
+      clearTimeout(timeout);
+      state.abort = null;
+      syncImport();
     }
-    if (els.avatarChoices) {
-      $$('[data-avatar-choice]', els.avatarChoices).forEach(function (button) {
-        button.classList.toggle('is-active', (button.getAttribute('data-avatar-choice') === 'show') === state.showAvatars);
-      });
+
+    var data = result ? result.overview : parseLocally(raw);
+    if (!data || data.error || !data.stats.totalMessageCount) {
+      els.importError.textContent = (aiProblem ? aiProblem + ' ' : '') +
+        'No messages could be read. Choose the format by hand, or check that you copied the conversation itself.';
+      return;
     }
-    if (els.meNameInput) els.meNameInput.value = state.meName;
+    if (aiProblem) data.warnings = [aiProblem + ' This was read on your device instead, so check the names.'].concat(data.warnings || []);
+
+    state.data = data;
+    state.meName = meName;
+    state.meKey = inferMeKey(data, meName);
+    state.title = (result && result.title) || defaultTitle(data, state.meKey);
+    state.summary = (result && result.summary) || '';
+    state.filter = '';
+    state.query = '';
+    state.lastShare = null;
+    saveSettings();
+    saveSession();
+    els.rawInput.value = '';
+    renderDoc({ fresh: true });
+    els.main.focus({ preventScroll: true });
+  }
+
+  function newChat() {
+    showImport({ focus: true });
   }
 
   /* ------------------------------------------------------------
-     Toast + dialogs
+     AI summary
      ------------------------------------------------------------ */
 
-  function showToast(message, type) {
-    if (!els.toast) return;
-    clearTimeout(toastTimer);
-    els.toast.classList.remove('is-visible', 'is-error');
-    void els.toast.offsetWidth;
-    setIcon(els.toastIcon, type === 'error' ? 'alert' : 'check');
-    els.toastText.textContent = message;
-    if (type === 'error') els.toast.classList.add('is-error');
-    els.toast.classList.add('is-visible');
-    toastTimer = setTimeout(function () {
-      els.toast.classList.remove('is-visible');
-    }, Math.max(3000, Math.min(7500, message.length * 70)));
+  function transcriptForAI(data) {
+    var names = {};
+    data.participants.forEach(function (p) { names[p.key] = p.isMe ? state.meName : p.name; });
+    var text = data.messages.map(function (message) {
+      if (message.type === 'context') return message.text;
+      if (message.type === 'system') return '[Event] ' + [message.actorRaw, message.actionText].filter(Boolean).join(' ');
+      var body = message.text || (message.attachment ? '[attachment]' : '');
+      return body ? (message.time ? '[' + message.time + '] ' : '') + names[message.senderKey] + ': ' + body : '';
+    }).filter(Boolean).join('\n');
+    return text.length > 20000 ? text.slice(0, 10000) + '\n\n[Middle omitted]\n\n' + text.slice(-10000) : text;
   }
 
-  function openDialog(dialog) {
-    if (!dialog) return;
-    $$('dialog[open]').forEach(function (other) {
-      if (other !== dialog) other.close();
+  async function summarise() {
+    if (state.summarising) return;
+    var data = state.data;
+    var button = $('#ai-summary-btn');
+    state.summarising = true;
+    button.disabled = true;
+    button.textContent = 'Sending to AI…';
+    try {
+      var result = await requestJSON('/api/ai/summary', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transcript: transcriptForAI(data) })
+      }, 'The summary could not be written.');
+      if (state.data !== data) return;
+      state.summary = String(result.summary || '').trim();
+      saveSession();
+      if (state.view === 'doc') renderDoc();
+    } catch (error) {
+      toast(error.message, true);
+      button.disabled = false;
+      button.textContent = 'Summarise with AI';
+    } finally {
+      state.summarising = false;
+    }
+  }
+
+  /* ------------------------------------------------------------
+     Display settings
+     ------------------------------------------------------------ */
+
+  function syncDesign() {
+    var current = { 'style-choices': state.style, 'theme-choices': state.theme, 'avatar-choices': state.showAvatars ? 'show' : 'hide' };
+    Object.keys(current).forEach(function (id) {
+      $$('#' + id + ' button').forEach(function (button) {
+        button.setAttribute('aria-pressed', String(button.getAttribute('data-value') === current[id]));
+      });
     });
-    if (!dialog.open) dialog.showModal();
   }
 
-  function bindDialogDismissal() {
+  function commitSettings() {
+    saveSettings();
+    saveSession();
+    applyTheme();
+    syncDesign();
+    if (state.view === 'doc') renderDoc();
+  }
+
+  function bindDesign() {
+    var setters = {
+      'style-choices': function (value) { state.style = value; },
+      'theme-choices': function (value) { state.theme = value; },
+      'avatar-choices': function (value) { state.showAvatars = value === 'show'; }
+    };
+    Object.keys(setters).forEach(function (id) {
+      $('#' + id).addEventListener('click', function (event) {
+        var button = event.target.closest('[data-value]');
+        if (!button) return;
+        setters[id](button.getAttribute('data-value'));
+        commitSettings();
+      });
+    });
+    els.meNameInput.addEventListener('input', function () {
+      state.meName = els.meNameInput.value.trim() || 'You';
+      commitSettings();
+    });
+    els.designBtn.addEventListener('click', function () {
+      syncDesign();
+      els.meNameInput.value = state.meName;
+      els.designDialog.showModal();
+    });
+  }
+
+  /* ------------------------------------------------------------
+     Share: link, file, print
+     ------------------------------------------------------------ */
+
+  function openShare() {
+    els.lockToggle.checked = false;
+    els.password.value = els.confirm.value = els.hint.value = '';
+    els.expiry.value = '30d';
+    setShareMode(state.server.shares === false ? 'file' : 'link');
+    els.exportDialog.showModal();
+  }
+
+  function setShareMode(mode) {
+    state.shareMode = mode;
+    $$('[data-mode]').forEach(function (tab) {
+      var active = tab.getAttribute('data-mode') === mode;
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      if (active) $('#share-panel').setAttribute('aria-labelledby', tab.id);
+    });
+    syncShare();
+  }
+
+  function syncShare() {
+    var mode = state.shareMode;
+    var unavailable = mode === 'link' && state.server.shares === false;
+    var locked = els.lockToggle.checked && mode !== 'print';
+    var total = count(state.data.stats.totalMessageCount, 'message');
+    var filtered = !!(state.filter || state.query.trim());
+    els.shareIntro.textContent = {
+      link: unavailable ? 'Links are not set up on this server. Use a file instead.' : 'Upload a read-only copy and get a link to it.',
+      file: 'Download one HTML file that opens offline. Nothing is uploaded.',
+      print: 'Opens your browser’s print window. Choose “Save as PDF” there for a PDF.'
+    }[mode];
+    els.shareScope.textContent = mode === 'print' && filtered
+      ? 'Prints only what is showing now: ' + ChatRenderer.countVisible(state.data, viewOptions()) + ' of ' + total + '.'
+      : 'Includes the whole chat (' + total + ') and your summary' + (filtered ? ', not just what your filter shows.' : '.');
+    els.expiryField.hidden = mode !== 'link' || unavailable;
+    els.lockRow.hidden = mode === 'print' || unavailable;
+    els.lockFields.hidden = !locked || unavailable;
+    els.exportError.textContent = '';
+    var share = mode === 'link' ? state.lastShare : null;
+    els.shareResult.hidden = !share;
+    if (share) {
+      els.shareUrl.value = share.url;
+      els.openLink.href = share.url;
+      els.shareNote.textContent = (share.protected ? 'Password required. ' : 'Anyone with this link can read it. ') +
+        (share.expiresAt ? 'Expires ' + new Date(share.expiresAt).toLocaleDateString(undefined, { dateStyle: 'long' }) + '.' : 'Stays until you delete it.') +
+        ' Keep the delete link if you may want to remove it later: closing this tab forgets it.';
+      els.nativeShare.hidden = !navigator.share;
+    }
+    els.shareGo.disabled = unavailable;
+    els.shareGo.textContent = mode === 'link' ? (share ? 'Create another link' : 'Create link') : mode === 'file' ? 'Download file' : 'Print';
+  }
+
+  /* Returns '' when no password was asked for, null when the fields are wrong. */
+  function readPassword() {
+    if (!els.lockToggle.checked) return '';
+    var password = els.password.value;
+    var hint = els.hint.value.trim().toLowerCase();
+    var problem = !password ? 'Enter a password, or untick the box.'
+      : password !== els.confirm.value ? 'The two passwords are different.'
+        : password.length > 3 && hint.indexOf(password.toLowerCase()) !== -1 ? 'The hint gives away the password.'
+          : '';
+    els.exportError.textContent = problem;
+    return problem ? null : password;
+  }
+
+  async function runShare() {
+    if (state.shareMode === 'print') {
+      els.exportDialog.close();
+      window.print();
+      return;
+    }
+    els.exportError.textContent = '';
+    var password = readPassword();
+    if (password === null) return;
+    var mode = state.shareMode;
+    els.shareGo.disabled = true;
+    els.shareGo.textContent = mode === 'link' ? 'Uploading…' : 'Preparing…';
+    try {
+      if (mode === 'link') await createLink(password);
+      else await downloadFile(password);
+      syncShare();
+    } catch (error) {
+      syncShare();
+      els.exportError.textContent = error.message;
+    }
+  }
+
+  async function createLink(password) {
+    var data = state.data;
+    var result = await requestJSON('/api/shares', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: state.title,
+        summary: state.summary,
+        data: data,
+        theme: state.theme,
+        style: state.style,
+        avatars: state.showAvatars,
+        meName: state.meName,
+        meKey: state.meKey,
+        password: password,
+        hint: password ? els.hint.value.trim() : '',
+        expiresIn: els.expiry.value
+      })
+    }, 'The link could not be created.');
+    if (state.data !== data) return;
+    state.lastShare = {
+      id: result.id, token: result.manageToken, url: result.url,
+      protected: result.protected, expiresAt: result.expiresAt
+    };
+    saveSessionNow();
+    els.password.value = els.confirm.value = '';
+    els.shareResult.hidden = false;
+    els.shareResult.scrollIntoView({ block: 'nearest' });
+  }
+
+  async function deleteLink(share) {
+    try {
+      await requestJSON('/api/shares?id=' + encodeURIComponent(share.id), {
+        method: 'DELETE',
+        headers: { 'x-share-token': share.token }
+      }, 'The link could not be deleted.');
+      toast('Link deleted.');
+    } catch (error) {
+      if (error.status !== 404) {
+        toast(error.message, true);
+        return false;
+      }
+      toast('That link was already gone.');
+    }
+    if (state.lastShare && state.lastShare.id === share.id) {
+      state.lastShare = null;
+      saveSessionNow();
+    }
+    return true;
+  }
+
+  /* #delete=<id>.<token> lets the owner revoke from any device. The fragment
+     is never sent to the server, and is removed from the address bar at once. */
+  function readManageLink() {
+    var match = /^#delete=([A-Za-z0-9_-]{8,32})\.([A-Za-z0-9_-]{16,200})$/.exec(location.hash);
+    if (!match) return false;
+    state.manage = { id: match[1], token: match[2] };
+    history.replaceState(null, '', location.pathname);
+    showImport();
+    els.managePanel.hidden = false;
+    els.managePanel.scrollIntoView();
+    return true;
+  }
+
+  async function downloadFile(password) {
+    var sheet = ChatRenderer.renderSheet(state.data, viewOptions({ filter: '', query: '', interactive: false, links: false }));
+    var css = await inlineCss(sheet);
+    var name = 'protected-transcript.html';
+    var html;
+    if (password) {
+      html = await protectedDocument(await encryptPayload({ title: state.title, html: sheet }, password), els.hint.value.trim(), css);
+    } else {
+      name = (state.title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'transcript') + '.html';
+      html = exportDocument(state.title + ' — Chatframe', css, sheet, "'none'");
+    }
+    var url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+    var anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = name;
+    anchor.click();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+    els.exportDialog.close();
+    toast('Downloaded ' + name);
+  }
+
+  function bytesToBase64(bytes) {
+    var binary = '';
+    for (var i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(binary);
+  }
+
+  /* The stylesheet with its fonts embedded, so the file needs no network. */
+  async function inlineCss(content) {
+    var load = async function (url) {
+      var response = await fetch(url);
+      if (!response.ok) throw new Error('Could not load the page styles. Reload and try again.');
+      return response;
+    };
+    var css = await (await load('/app.css')).text();
+    var needsExtended = /[\u0100-\u024f\u1e00-\u1eff]/.test(content);
+    for (var i = 0; i < FONT_FILES.length; i++) {
+      var file = FONT_FILES[i][0];
+      if (FONT_FILES[i][1] && !needsExtended) continue;
+      var bytes = new Uint8Array(await (await load(file)).arrayBuffer());
+      // The minifier may drop the quotes around the URL.
+      css = css.replace(new RegExp('url\\(["\']?' + file.replace(/\./g, '\\.') + '["\']?\\)'), 'url(data:font/woff2;base64,' + bytesToBase64(bytes) + ')');
+    }
+    // Drop faces that were not embedded; the file may not reach for them.
+    return css.replace(/@font-face\s*\{[^}]*url\(["']?\/fonts\/[^}]*\}/g, '');
+  }
+
+  function exportDocument(title, css, body, scriptSrc) {
+    return '<!doctype html>\n<html lang="en" data-theme="' + state.theme + '">\n<head>\n' +
+      '<meta charset="utf-8">\n' +
+      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src ' + scriptSrc + '; style-src \'unsafe-inline\'; font-src data:; base-uri \'none\'; form-action \'none\'">\n' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
+      '<meta name="robots" content="noindex,nofollow,noarchive">\n' +
+      '<meta name="referrer" content="no-referrer">\n' +
+      '<title>' + ChatRenderer.escape(title) + '</title>\n' +
+      '<style>\n' + css + '\n</style>\n' +
+      '</head>\n<body class="export-body">\n' + body + '\n</body>\n</html>';
+  }
+
+  async function protectedDocument(payload, hint, css) {
+    // Runs inside the downloaded file. The payload is base64 only.
+    var script = '(' + unlockFile.toString() + ')(' + JSON.stringify(payload) + ',' + PBKDF2_ITERATIONS + ');';
+    var digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(script));
+    var body = '<div id="content" hidden></div>' +
+      '<main class="gate" id="gate"><div class="gate-card">' +
+      '<div class="brand">' + ChatRenderer.brandMark + '<span>Chatframe</span></div>' +
+      '<h1>This conversation is locked</h1>' +
+      '<form id="unlock-form"><label for="gate-password">Password</label>' +
+      '<input class="input" id="gate-password" type="password" maxlength="200" autocomplete="current-password" required autofocus>' +
+      '<button class="btn btn-primary">Open conversation</button></form>' +
+      '<p class="gate-error" id="gate-error" role="alert"></p>' +
+      (hint ? '<p class="gate-hint"><strong>Hint:</strong> ' + ChatRenderer.escape(hint) + '</p>' : '') +
+      '<noscript><p class="gate-hint">Opening this file needs JavaScript.</p></noscript>' +
+      '</div></main>\n<script>' + script + '</scr' + 'ipt>';
+    return exportDocument('Protected conversation', css, body, "'sha256-" + bytesToBase64(new Uint8Array(digest)) + "'");
+  }
+
+  function unlockFile(payload, iterations) {
+    var form = document.getElementById('unlock-form');
+    var input = document.getElementById('gate-password');
+    var error = document.getElementById('gate-error');
+    var button = form.querySelector('button');
+    var bytes = function (base64) {
+      return Uint8Array.from(atob(base64), function (c) { return c.charCodeAt(0); });
+    };
+    if (!(window.crypto && window.crypto.subtle)) {
+      error.textContent = 'This browser cannot open encrypted files.';
+      button.disabled = true;
+    }
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      button.disabled = true;
+      error.textContent = '';
+      try {
+        var material = await crypto.subtle.importKey('raw', new TextEncoder().encode(input.value), 'PBKDF2', false, ['deriveKey']);
+        var key = await crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt: bytes(payload.salt), iterations: iterations, hash: 'SHA-256' },
+          material, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+        var plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(payload.iv) }, key, bytes(payload.data));
+        var object = JSON.parse(new TextDecoder().decode(plain));
+        document.title = object.title + ' — Chatframe';
+        var content = document.getElementById('content');
+        content.innerHTML = object.html;
+        content.hidden = false;
+        document.getElementById('gate').remove();
+      } catch (failure) {
+        error.textContent = 'That password is not right. Try again.';
+        button.disabled = false;
+        input.select();
+      }
+    });
+  }
+
+  async function encryptPayload(object, password) {
+    if (!(window.crypto && window.crypto.subtle)) throw new Error('Password protection needs https or localhost.');
+    var salt = crypto.getRandomValues(new Uint8Array(16));
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    var material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+    var key = await crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+      material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+    var cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, new TextEncoder().encode(JSON.stringify(object)));
+    return { salt: bytesToBase64(salt), iv: bytesToBase64(iv), data: bytesToBase64(new Uint8Array(cipher)) };
+  }
+
+  function bindShare() {
+    els.exportBtn.addEventListener('click', openShare);
+    var tabs = $$('[data-mode]');
+    tabs.forEach(function (tab, index) {
+      tab.addEventListener('click', function () { setShareMode(tab.getAttribute('data-mode')); });
+      tab.addEventListener('keydown', function (event) {
+        var step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+        if (!step) return;
+        var next = tabs[(index + step + tabs.length) % tabs.length];
+        next.focus();
+        next.click();
+      });
+    });
+    els.lockToggle.addEventListener('change', function () {
+      syncShare();
+      if (els.lockToggle.checked) els.password.focus();
+    });
+    els.lockFields.addEventListener('submit', function (event) {
+      event.preventDefault();
+      runShare();
+    });
+    els.lockFields.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        runShare();
+      }
+    });
+    els.shareGo.addEventListener('click', runShare);
+    $('#copy-link').addEventListener('click', function () { copyText(els.shareUrl.value, 'Link copied.', els.shareUrl); });
+    $('#copy-manage').addEventListener('click', function () {
+      var share = state.lastShare;
+      copyText(location.origin + '/#delete=' + share.id + '.' + share.token, 'Delete link copied. Keep it private.');
+    });
+    els.nativeShare.addEventListener('click', function () {
+      navigator.share({ url: state.lastShare.url }).catch(function () { /* closed by the user */ });
+    });
+    $('#delete-link').addEventListener('click', async function (event) {
+      var button = event.currentTarget;
+      if (button.textContent !== 'Really delete?') {
+        button.textContent = 'Really delete?';
+        setTimeout(function () { button.textContent = 'Delete now'; }, 4000);
+        return;
+      }
+      button.textContent = 'Delete now';
+      if (await deleteLink(state.lastShare)) syncShare();
+    });
+  }
+
+  /* ------------------------------------------------------------
+     Boot
+     ------------------------------------------------------------ */
+
+  function bindEvents() {
+    els.themeBtn.addEventListener('click', function () {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      saveSettings();
+      applyTheme();
+    });
+    els.brandLink.addEventListener('click', function (event) {
+      event.preventDefault();
+      if (state.data && state.view === 'import' && !state.abort) renderDoc({ fresh: true });
+      else window.scrollTo({ top: 0 });
+    });
+    els.newBtn.addEventListener('click', newChat);
+    els.importBack.addEventListener('click', function () { renderDoc({ fresh: true }); });
+    els.createBtn.addEventListener('click', createTranscript);
+    $('#cancel-ai').addEventListener('click', function () { if (state.abort) state.abort.abort(); });
+    els.uploadBtn.addEventListener('click', function () { els.fileInput.click(); });
+    els.fileInput.addEventListener('change', function () {
+      readTextFile(els.fileInput.files[0]);
+      els.fileInput.value = '';
+    });
+    els.rawInput.addEventListener('input', onRawChanged);
+    els.rawInput.addEventListener('keydown', function (event) {
+      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+        event.preventDefault();
+        createTranscript();
+      }
+    });
+    els.importMe.addEventListener('input', onRawChanged);
+    els.formatSelect.addEventListener('change', onRawChanged);
+    els.clearRaw.addEventListener('click', function () {
+      setRawText('');
+      els.rawInput.focus();
+    });
+    els.useAI.addEventListener('change', function () {
+      state.useAI = els.useAI.checked;
+      saveSettings();
+      onRawChanged();
+    });
+
+    els.pasteWell.addEventListener('dragover', function (event) {
+      event.preventDefault();
+      els.pasteWell.classList.add('is-dragging');
+    });
+    els.pasteWell.addEventListener('dragleave', function () { els.pasteWell.classList.remove('is-dragging'); });
+    els.pasteWell.addEventListener('drop', function (event) {
+      event.preventDefault();
+      els.pasteWell.classList.remove('is-dragging');
+      if (state.abort) return;
+      var file = event.dataTransfer.files[0];
+      if (file) readTextFile(file);
+      else setRawText(event.dataTransfer.getData('text/plain'));
+    });
+    // A file dropped beside the box must not navigate away from the app.
+    ['dragover', 'drop'].forEach(function (name) {
+      window.addEventListener(name, function (event) { event.preventDefault(); });
+    });
+
+    els.manageDelete.addEventListener('click', async function () {
+      if (await deleteLink(state.manage)) els.managePanel.hidden = true;
+    });
+    $('#manage-cancel').addEventListener('click', function () { els.managePanel.hidden = true; });
+
     $$('dialog').forEach(function (dialog) {
       dialog.addEventListener('click', function (event) {
         if (event.target === dialog) dialog.close();
       });
     });
     $$('[data-close]').forEach(function (button) {
-      button.addEventListener('click', function () {
-        var dialog = document.getElementById(button.getAttribute('data-close'));
-        if (dialog) dialog.close();
-      });
-    });
-  }
-
-  /* ------------------------------------------------------------
-     Events
-     ------------------------------------------------------------ */
-
-  function bindEvents() {
-    els.newBtn.addEventListener('click', showImport);
-    els.themeBtn.addEventListener('click', function () {
-      state.theme = state.theme === 'dark' ? 'light' : 'dark';
-      applyTheme();
-      saveSettings();
-      syncDesignControls();
-    });
-    els.brandLink.addEventListener('click', function (event) {
-      event.preventDefault();
-      if (state.view === 'import') {
-        if (state.data) renderDoc({ scroll: true });
-      } else {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }
-    });
-    els.importBack.addEventListener('click', function () {
-      if (state.data) renderDoc({ scroll: true });
-    });
-    els.designBtn.addEventListener('click', openDesign);
-    els.exportBtn.addEventListener('click', openExport);
-    els.createBtn.addEventListener('click', createOverview);
-    els.uploadBtn.addEventListener('click', function () { els.fileInput.click(); });
-    els.fileInput.addEventListener('change', onFilePicked);
-    els.formatSelect.addEventListener('change', function () {
-      setImportError('');
-      updateDetection();
-    });
-    els.rawInput.addEventListener('input', function () {
-      setImportError('');
-      queueDetection();
-    });
-    els.clearRaw.addEventListener('click', function () {
-      els.rawInput.value = '';
-      setImportError('');
-      updateImportUI();
-      els.rawInput.focus();
-    });
-    els.useAIToggle.addEventListener('change', function () {
-      state.useAI = els.useAIToggle.checked;
-      setImportError('');
-      updateImportUI();
-    });
-    els.rawInput.addEventListener('keydown', function (event) {
-      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-        event.preventDefault();
-        createOverview();
-      }
+      button.addEventListener('click', function () { document.getElementById(button.getAttribute('data-close')).close(); });
     });
 
-    bindPasteWellDrop();
     bindDocEvents();
-    bindDialogDismissal();
-    bindDesignDialog();
-    bindExportDialog();
-
-    window.addEventListener('pagehide', function () {
-      if (state.data) saveSessionNow();
+    bindDesign();
+    bindShare();
+    window.addEventListener('hashchange', readManageLink);
+    window.addEventListener('pagehide', saveSessionNow);
+    // Unfiltered print output is easy to get wrong silently, so say what is hidden.
+    window.addEventListener('beforeprint', function () {
+      if (state.filter || state.query) toast('Printing only the filtered lines.');
     });
   }
 
-  function bindDocEvents() {
-    els.docMount.addEventListener('click', function (event) {
-      var clear = event.target.closest('#clear-filter');
-      if (clear) {
-        state.filter = null;
-        renderDoc();
-        return;
-      }
-      var chip = event.target.closest('[data-filter]');
-      if (chip) {
-        var key = chip.getAttribute('data-filter');
-        state.filter = state.filter === key ? null : key;
-        renderDoc();
-        return;
-      }
-      var aiButton = event.target.closest('#ai-summary-btn');
-      if (aiButton) {
-        requestSummary();
-      }
-    });
-
-    els.docMount.addEventListener('change', function (event) {
-      if (event.target.id === 'you-select') {
-        state.meKey = event.target.value || '';
-        scheduleSessionSave();
-        renderDoc();
-        return;
-      }
-      if (event.target.hasAttribute('data-assign')) {
-        assignContext(event.target.getAttribute('data-assign'), event.target.value);
-      }
-    });
-
-    els.docMount.addEventListener('input', function (event) {
-      var editable = event.target.closest('[data-edit]');
-      if (!editable) return;
-      if (editable.getAttribute('data-edit') === 'title') {
-        state.title = editable.textContent.replace(/\s+/g, ' ').trimStart();
-        document.title = (state.title || 'Conversation') + ' · Chatframe';
-        scheduleSessionSave();
-      } else {
-        state.summary = editable.innerText.replace(/\n{3,}/g, '\n\n');
-        editable.classList.toggle('is-empty', !state.summary.trim());
-        scheduleSessionSave();
-      }
-    });
-
-    els.docMount.addEventListener('focusout', function (event) {
-      var editable = event.target.closest('[data-edit]');
-      if (!editable) return;
-      if (editable.getAttribute('data-edit') === 'title') {
-        state.title = editable.textContent.replace(/\s+/g, ' ').trim();
-        if (!state.title) {
-          state.title = 'Conversation';
-          editable.textContent = state.title;
-        }
-        document.title = state.title + ' · Chatframe';
-      } else {
-        state.summary = editable.innerText.trim();
-        editable.classList.toggle('is-empty', !state.summary);
-        if (!state.summary) editable.innerHTML = '';
-      }
-      scheduleSessionSave();
-    });
-
-    els.docMount.addEventListener('keydown', function (event) {
-      var editable = event.target.closest('[data-edit]');
-      if (!editable) return;
-      if (event.key === 'Escape') {
-        editable.blur();
-        return;
-      }
-      if (event.key === 'Enter' && editable.getAttribute('data-edit') === 'title') {
-        event.preventDefault();
-        editable.blur();
-      }
-    });
-
-    els.docMount.addEventListener('paste', function (event) {
-      var editable = event.target.closest('[data-edit]');
-      if (!editable) return;
-      event.preventDefault();
-      var text = (event.clipboardData || window.clipboardData).getData('text');
-      if (editable.getAttribute('data-edit') === 'title') text = text.replace(/\s+/g, ' ');
-      if (document.execCommand) document.execCommand('insertText', false, text);
-    });
-  }
-
-  function openDesign() {
-    syncDesignControls();
-    openDialog(els.designDialog);
-  }
-
-  function commitMeName() {
-    var value = els.meNameInput.value.trim() || 'You';
-    if (value !== state.meName) {
-      state.meName = value;
-      saveSettings();
-      renderDoc();
-    }
-    els.meNameInput.value = state.meName;
-  }
-
-  function bindDesignDialog() {
-    els.themeChoices.addEventListener('click', function (event) {
-      var choice = event.target.closest('[data-theme-choice]');
-      if (!choice) return;
-      state.theme = choice.getAttribute('data-theme-choice') === 'dark' ? 'dark' : 'light';
-      applyTheme();
-      saveSettings();
-      syncDesignControls();
-    });
-
-    els.styleChoices.addEventListener('click', function (event) {
-      var choice = event.target.closest('[data-style-choice]');
-      if (!choice) return;
-      state.style = choice.getAttribute('data-style-choice') === 'feed' ? 'feed' : 'bubbles';
-      saveSettings();
-      renderDoc();
-      syncDesignControls();
-    });
-
-    els.avatarChoices.addEventListener('click', function (event) {
-      var choice = event.target.closest('[data-avatar-choice]');
-      if (!choice) return;
-      state.showAvatars = choice.getAttribute('data-avatar-choice') !== 'hide';
-      saveSettings();
-      renderDoc();
-      syncDesignControls();
-    });
-
-    els.meNameInput.addEventListener('change', commitMeName);
-    els.meNameInput.addEventListener('keydown', function (event) {
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        els.meNameInput.blur();
-      }
-    });
-    els.designDialog.addEventListener('close', function () {
-      if (els.meNameInput.value.trim() && els.meNameInput.value.trim() !== state.meName) {
-        commitMeName();
-      }
-    });
-  }
-
-  /* ------------------------------------------------------------
-     Import
-     ------------------------------------------------------------ */
-
-  function queueDetection() {
-    clearTimeout(detectTimer);
-    detectTimer = setTimeout(updateImportUI, 120);
-  }
-
-  function aiState(rawLength) {
-    var available = state.ai.available === true;
-    var requested = available && state.useAI;
-    var tooLong = requested && rawLength > AI_MAX_CHARS;
-    return {
-      available: available,
-      checking: state.ai.available === null,
-      requested: requested,
-      tooLong: tooLong,
-      useAI: requested && !tooLong
-    };
-  }
-
-  function setImportError(message) {
-    if (!els.importError) return;
-    els.importError.textContent = message || '';
-  }
-
-  function updateImportUI() {
-    var ai = aiState(els.rawInput.value.length);
-
-    els.useAIToggle.disabled = !ai.available || state.importing;
-    els.useAIToggle.checked = ai.requested;
-    if (els.useAIRow) els.useAIRow.classList.toggle('is-disabled', !ai.available || state.importing);
-
-    if (ai.available) {
-      if (ai.tooLong) {
-        els.useAITitle.textContent = 'Too long for AI';
-        els.aiImportDesc.textContent = 'This export is over the 60,000 character AI limit, so the built-in parser will be used.';
-      } else if (ai.requested) {
-        els.useAITitle.textContent = 'AI will rebuild the chat';
-        els.aiImportDesc.textContent = 'Speakers, reply quotes, timestamps and system events are restored by the server’s AI.';
-      } else {
-        els.useAITitle.textContent = 'Use the built-in parser';
-        els.aiImportDesc.textContent = 'Local parsing. Nothing leaves the browser, but messy exports can lose structure.';
-      }
-    } else if (ai.checking) {
-      els.useAITitle.textContent = 'Checking the AI server…';
-      els.aiImportDesc.textContent = 'You can still create the overview with the built-in parser.';
-    } else {
-      els.useAITitle.textContent = 'Built-in parser';
-      els.aiImportDesc.textContent = 'AI is not enabled on this server. Parsing stays in your browser.';
-    }
-
-    els.createLabel.textContent = state.importing
-      ? 'Reading…'
-      : (ai.useAI ? 'Restore with AI' : (ai.tooLong ? 'Create with parser' : 'Create overview'));
-    els.formatSelect.disabled = ai.useAI || state.importing;
-    els.importStatus.hidden = !state.importing;
-
-    var micro;
-    if (ai.tooLong) {
-      micro = 'This export is over the AI limit, so it is parsed locally in this browser.';
-    } else if (ai.useAI) {
-      micro = 'With AI on, the raw chat is sent to the AI on this server when you press restore.';
-    } else {
-      micro = 'Parsed locally in this browser. No account, no upload, no tracking.';
-    }
-    if (state.data) {
-      micro += ' Creating a new overview replaces the current draft in this tab.';
-    }
-    els.importMicroText.textContent = micro;
-
-    updateDetection();
-  }
-
-  function updateDetection() {
-    var raw = els.rawInput.value;
-    var chars = raw.length;
-    var ai = aiState(chars);
-    els.charCount.textContent = new Intl.NumberFormat('en-US').format(chars) + (chars === 1 ? ' character' : ' characters');
-    els.createBtn.disabled = state.importing || !raw.trim();
-    els.clearRaw.hidden = !raw.trim() || state.importing;
-    els.detectBadge.classList.remove('is-ok', 'is-unknown');
-
-    if (!raw.trim()) {
-      els.detectLabel.textContent = 'Waiting for text';
-      els.pasteFormat.textContent = ai.useAI ? 'AI will rebuild the chat' : 'Auto-detect';
-      return;
-    }
-
-    if (ai.tooLong) {
-      els.detectLabel.textContent = 'Too long for AI';
-      els.detectBadge.classList.add('is-unknown');
-      els.pasteFormat.textContent = 'Built-in parser · over 60,000 characters';
-      return;
-    }
-
-    if (ai.useAI) {
-      els.detectLabel.textContent = 'AI structure';
-      els.detectBadge.classList.add('is-ok');
-      els.pasteFormat.textContent = 'AI will find speakers + replies';
-      return;
-    }
-
-    var manual = els.formatSelect.value;
-    if (manual !== 'auto') {
-      var option = els.formatSelect.options[els.formatSelect.selectedIndex];
-      els.detectLabel.textContent = 'Using ' + option.textContent;
-      els.detectBadge.classList.add('is-ok');
-      els.pasteFormat.textContent = option.textContent + ' selected';
-      return;
-    }
-
-    var result = ChatParser.detect(raw);
-    if (result.label === 'Unknown' || result.score < 2) {
-      els.detectLabel.textContent = 'Format not sure';
-      els.detectBadge.classList.add('is-unknown');
-      els.pasteFormat.textContent = 'Auto-detect';
-    } else {
-      els.detectLabel.textContent = result.label + ' detected';
-      els.detectBadge.classList.add('is-ok');
-      els.pasteFormat.textContent = 'Auto-detect · ' + result.label;
-    }
-  }
-
-  function setImportBusy(busy, text) {
-    state.importing = busy;
-    els.importStatus.hidden = !busy;
-    els.createBtn.setAttribute('aria-busy', busy ? 'true' : 'false');
-    if (busy) {
-      els.importStatusText.textContent = text || 'Reading the raw chat…';
-      els.createLabel.textContent = 'Reading…';
-      els.createBtn.classList.add('is-loading');
-      els.createBtn.disabled = true;
-      els.uploadBtn.disabled = true;
-      els.rawInput.disabled = true;
-      els.importMe.disabled = true;
-      els.formatSelect.disabled = true;
-      els.useAIToggle.disabled = true;
-      els.clearRaw.hidden = true;
-      setImportError('');
-      if (els.createIcon) setIcon(els.createIcon, 'loader');
-    } else {
-      els.createBtn.classList.remove('is-loading');
-      els.uploadBtn.disabled = false;
-      els.rawInput.disabled = false;
-      els.importMe.disabled = false;
-      if (els.createIcon) setIcon(els.createIcon, 'arrow-up-right');
-      updateImportUI();
-    }
-  }
-
-  async function requestAIParse(raw, meName) {
-    var controller = new AbortController();
-    var timer = setTimeout(function () { controller.abort(); }, AI_PARSE_TIMEOUT_MS);
-    var response;
+  async function checkServer() {
     try {
-      response = await fetch('/api/ai/parse', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ text: raw, meName: meName }),
-        signal: controller.signal
-      });
-    } catch (err) {
-      if (err && err.name === 'AbortError') {
-        throw new Error('The AI took too long to read this chat. Try a shorter section.');
-      }
-      throw new Error('Could not reach the Chatframe server. Start it with npm start and open the app on localhost.');
-    } finally {
-      clearTimeout(timer);
-    }
-
-    var data = null;
-    try { data = await response.json(); } catch (err) { data = null; }
-
-    if (!response.ok) {
-      var message = (data && data.error) || 'The AI could not rebuild this chat.';
-      if (response.status === 404) {
-        message = 'The AI endpoint is not available. Start the Chatframe server with npm start.';
-      }
-      if (response.status === 503) {
-        state.ai.available = false;
-      }
-      var error = new Error(message);
-      error.status = response.status;
-      throw error;
-    }
-    if (!data || !data.overview || !data.overview.stats) {
-      throw new Error('The AI returned no structured conversation.');
-    }
-    return data;
-  }
-
-  function inferMeKey(data, meName) {
-    var marked = (data.participants || []).filter(function (p) { return p.isMe; })[0];
-    if (marked) return marked.key;
-    var key = ChatParser.nameKey(meName || '');
-    if (key && key !== 'you' && (data.participants || []).some(function (p) { return p.key === key; })) {
-      return key;
-    }
-    return '';
-  }
-
-  function assignContext(idList, key) {
-    if (!state.data || !key) return;
-    var participant = (state.data.participants || []).filter(function (p) { return p.key === key; })[0];
-    if (!participant) return;
-    var wanted = new Set(String(idList).split(',').filter(Boolean));
-    state.data.messages.forEach(function (message) {
-      if (message.type !== 'context' || !wanted.has(message.id)) return;
-      message.type = 'message';
-      message.senderRaw = participant.raw || participant.name;
-      message.senderKey = participant.key;
-      message.time = '';
-      message.timeShort = '';
-      message.minutes = null;
-      message.hasMeridiem = false;
-      message.date = '';
-      message.dayLabel = '';
-      message.quotes = message.quotes || [];
-      message.preview = null;
-      message.attachment = !!message.attachment;
-    });
-    state.data = ChatParser.rebuild(state.data, { meName: state.meName });
-    var nextMeKey = inferMeKey(state.data, state.meName);
-    if (nextMeKey) state.meKey = nextMeKey;
-    else if (!(state.data.participants || []).some(function (p) { return p.key === state.meKey; })) state.meKey = '';
-    scheduleSessionSave();
-    renderDoc();
-  }
-
-  function applyOverview(parsed, title, summary, meName, raw) {
-    state.data = parsed;
-    state.lastShare = null;
-    state.meName = meName;
-    state.meKey = inferMeKey(parsed, meName);
-    state.title = title || defaultTitle(parsed, meName, state.meKey);
-    state.summary = summary || '';
-    state.raw = raw;
-    state.filter = null;
-    state.importing = false;
-    saveSettings();
-    scheduleSessionSave();
-    renderDoc({ scroll: true });
-  }
-
-  async function createOverview() {
-    if (state.importing) return;
-    var raw = els.rawInput.value.trim();
-    if (raw.length > MAX_RAW_CHARS) {
-      raw = raw.slice(0, MAX_RAW_CHARS);
-      showToast('That export was very long. Only the first ' + new Intl.NumberFormat('en-US').format(MAX_RAW_CHARS) + ' characters were used.');
-    }
-    if (!raw) {
-      els.rawInput.focus();
-      return;
-    }
-    var meName = els.importMe.value.trim() || 'You';
-    var useAI = aiState(raw.length).useAI;
-    var aiResult = null;
-    var aiError = null;
-
-    if (useAI) {
-      setImportBusy(true, 'AI is reading speakers, timestamps and reply quotes…');
-      try {
-        aiResult = await requestAIParse(raw, meName);
-      } catch (err) {
-        aiError = err;
-        if (err && err.status === 503) {
-          state.ai.available = false;
-        }
-      }
-    }
-
-    if (aiResult) {
-      setImportBusy(false);
-      applyOverview(aiResult.overview, aiResult.title, aiResult.summary, meName, raw);
-      var aiCount = aiResult.overview.stats.totalMessageCount || aiResult.overview.stats.messageCount;
-      showToast('Restored with AI · ' + aiCount + ' message' + (aiCount === 1 ? '' : 's'));
-      return;
-    }
-
-    // AI off, unavailable, or unable to read this one: fall back to the
-    // built-in parser so the paste still becomes something useful.
-    var format = useAI ? 'auto' : els.formatSelect.value;
-    var parsed = null;
-    try {
-      parsed = ChatParser.parse(raw, { format: format, meName: meName });
-    } catch (err) {
-      parsed = null;
-    }
-    if (!parsed || parsed.error || !(parsed.stats.totalMessageCount || parsed.stats.messageCount)) {
-      setImportBusy(false);
-      var fallbackMessage = aiError
-        ? aiError.message + ' The built-in parser could not read it either.'
-        : ((parsed && parsed.error) || 'No messages found. Try another format or paste more of the chat.');
-      setImportError(fallbackMessage);
-      els.detectBadge.classList.remove('is-ok');
-      els.detectBadge.classList.add('is-unknown');
-      els.detectLabel.textContent = 'Could not read this';
-      return;
-    }
-
-    setImportBusy(false);
-    setImportError('');
-    applyOverview(parsed, '', '', meName, raw);
-    var count = parsed.stats.totalMessageCount || parsed.stats.messageCount;
-    if (aiError) {
-      showToast('AI couldn’t rebuild this one — used the built-in parser instead.', 'error');
-    } else {
-      showToast('Overview created · ' + count + ' message' + (count === 1 ? '' : 's'));
-    }
-  }
-
-  function defaultTitle(data, meName, meKey) {
-    var participants = data.participants || [];
-    if (participants.length === 2) {
-      var other = participants.filter(function (p) {
-        return meKey ? p.key !== meKey : !p.isMe;
-      })[0];
-      if (!other) other = participants[1] || participants[0];
-      var name = other && !other.isMe ? capitalize(other.name) : meName;
-      if (name) return 'Chat with ' + name;
-    }
-    if (participants.length > 1 && data.stats.partOfDay) {
-      return data.stats.partOfDay + ' group chat';
-    }
-    return 'New conversation';
-  }
-
-  function capitalize(value) {
-    var s = String(value || '');
-    return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
-  }
-
-  function setRawText(text) {
-    if (!text) return;
-    if (text.length > MAX_RAW_CHARS) {
-      text = text.slice(0, MAX_RAW_CHARS);
-      showToast('That file was very large. Only the first ' + new Intl.NumberFormat('en-US').format(MAX_RAW_CHARS) + ' characters were kept.');
-    }
-    els.rawInput.value = text;
-    setImportError('');
-    updateImportUI();
-    els.rawInput.focus();
-  }
-
-  function onFilePicked(event) {
-    var file = event.target.files && event.target.files[0];
-    event.target.value = '';
-    if (file) readTextFile(file);
-  }
-
-  function readTextFile(file) {
-    if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      showToast('That file is too large. Keep it under 5 MB.', 'error');
-      return;
-    }
-    var reader = new FileReader();
-    reader.onload = function () {
-      setRawText(String(reader.result || ''));
-      showToast('Text loaded. Check the detected format.');
-    };
-    reader.onerror = function () {
-      showToast('Could not read that file.', 'error');
-    };
-    reader.readAsText(file);
-  }
-
-  function bindPasteWellDrop() {
-    ['dragenter', 'dragover'].forEach(function (name) {
-      els.pasteWell.addEventListener(name, function (event) {
-        event.preventDefault();
-        if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
-        els.pasteWell.classList.add('is-dragging');
-      });
-    });
-    ['dragleave', 'dragend'].forEach(function (name) {
-      els.pasteWell.addEventListener(name, function () {
-        els.pasteWell.classList.remove('is-dragging');
-      });
-    });
-    els.pasteWell.addEventListener('drop', function (event) {
-      event.preventDefault();
-      els.pasteWell.classList.remove('is-dragging');
-      var file = event.dataTransfer.files && event.dataTransfer.files[0];
-      if (file) {
-        readTextFile(file);
-        return;
-      }
-      var text = event.dataTransfer.getData('text/plain');
-      if (text) setRawText(text);
-    });
-  }
-
-  /* ------------------------------------------------------------
-     AI
-     ------------------------------------------------------------ */
-
-  function checkHealth() {
-    var previousAI = state.ai.available;
-    fetch('/api/health', { headers: { Accept: 'application/json' } })
-      .then(function (response) {
-        if (!response.ok) throw new Error('offline');
-        return response.json();
-      })
-      .then(function (data) {
-        state.backend = !!(data && data.backend);
-        state.shares = !!(data && data.shares);
-        state.ai.available = !!(data && data.ai);
-        state.ai.model = (data && data.model) || '';
-        if (els.useAIToggle) updateImportUI();
-        if (previousAI !== state.ai.available) refreshDocForAI();
-        if (els.exportDialog && els.exportDialog.open) syncExportLabels();
-      })
-      .catch(function () {
-        state.backend = false;
-        state.shares = false;
-        state.ai.available = false;
-        if (els.useAIToggle) updateImportUI();
-        if (previousAI !== false) refreshDocForAI();
-        if (els.exportDialog && els.exportDialog.open) syncExportLabels();
-      });
-  }
-
-  function refreshDocForAI() {
-    if (!state.data || state.view !== 'doc') return;
-    var active = document.activeElement;
-    if (active && active.closest && active.closest('[contenteditable="true"]')) return;
-    renderDoc();
-  }
-
-  function requestSummary() {
-    if (state.aiLoading) {
-      showToast('Still writing the previous overview.');
-      return;
-    }
-    if (!state.data) return;
-    if (state.backend === false) {
-      showToast('The Chatframe server is not running. Start it with npm start to use AI.', 'error');
-      return;
-    }
-    if (state.ai.available === false) {
-      showToast('AI is not configured on this server. Add OPENAI_API_KEY to .env and restart.', 'error');
-      return;
-    }
-    generateSummary();
-  }
-
-  function aiNameFor(key, data) {
-    var participant = data.participants.filter(function (p) { return p.key === key; })[0];
-    if (!participant) return key || 'Unknown';
-    if (participant.isMe) return state.meName || 'You';
-    return capitalize(participant.name);
-  }
-
-  function buildAITranscript(data) {
-    var lines = [];
-    data.messages.forEach(function (message) {
-      if (message.type === 'context') {
-        lines.push('[Earlier messages with no speaker labels]\n' + message.text);
-        return;
-      }
-      if (message.type === 'system') {
-        var actor = message.actorRaw ? aiNameFor(ChatParser.nameKey(message.actorRaw), data) : '';
-        lines.push('[Event] ' + [actor, message.actionText].filter(Boolean).join(' '));
-        return;
-      }
-      var text = message.text || '';
-      if (!text && message.attachment) text = '[photo or attachment not included]';
-      if (message.preview) text += (text ? ' ' : '') + '[link: ' + message.preview.title + ' — ' + message.preview.domain + ']';
-      if (!text) return;
-      lines.push((message.time ? '[' + message.time + '] ' : '') + aiNameFor(message.senderKey, data) + ': ' + text);
-    });
-    var transcript = lines.join('\n');
-    if (transcript.length > 20000) {
-      transcript = transcript.slice(0, 10000) + '\n\n[Middle of the transcript omitted]\n\n' + transcript.slice(-10000);
-    }
-    return transcript;
-  }
-
-  async function requestAISummary(transcript) {
-    var controller = new AbortController();
-    var timer = setTimeout(function () { controller.abort(); }, AI_TIMEOUT_MS);
-    var response;
-    try {
-      response = await fetch('/api/ai/summary', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ transcript: transcript, language: 'auto' }),
-        signal: controller.signal
-      });
-    } catch (err) {
-      if (err && err.name === 'AbortError') {
-        throw new Error('The AI request took too long. Try again in a moment.');
-      }
-      throw new Error('Could not reach the Chatframe server. Start it with npm start and open the app on localhost.');
-    } finally {
-      clearTimeout(timer);
-    }
-
-    var data = null;
-    try {
-      data = await response.json();
-    } catch (err) {
-      data = null;
-    }
-
-    if (!response.ok) {
-      if (response.status === 404) {
-        throw new Error('The AI endpoint is not available. Start the Chatframe server with npm start.');
-      }
-      if (response.status === 503) {
-        state.ai.available = false;
-      }
-      throw new Error((data && data.error) || 'The AI request failed (' + response.status + ').');
-    }
-    if (!data || !data.summary) {
-      throw new Error('The AI server returned an empty overview. Try again.');
-    }
-    state.ai.available = true;
-    if (data.model) state.ai.model = data.model;
-    return String(data.summary).trim();
-  }
-
-  async function generateSummary() {
-    if (state.aiLoading) return;
-    if (!state.data) {
-      showToast('There is no chat to summarize.', 'error');
-      return;
-    }
-    if (state.ai.available === false) {
-      showToast('AI is not configured on this server. Add OPENAI_API_KEY to .env and restart.', 'error');
-      return;
-    }
-
-    var snapshot = state.data;
-    var button = document.getElementById('ai-summary-btn');
-    var originalLabel = button ? button.textContent : '';
-    if (button) {
-      button.disabled = true;
-      button.textContent = 'Writing…';
-    }
-    state.aiLoading = true;
-
-    try {
-      var transcript = buildAITranscript(snapshot);
-      var summary = await requestAISummary(transcript);
-      if (state.data !== snapshot) {
-        showToast('The chat changed while the overview was being written. Try again.', 'error');
-        return;
-      }
-      state.summary = summary;
-      scheduleSessionSave();
-      if (state.view === 'doc') {
-        renderDoc();
-        showToast('Overview written. Edit it if you like.');
-      } else {
-        showToast('Overview ready. Go back to the chat to read it.');
-      }
-    } catch (err) {
-      showToast(err && err.message ? err.message : 'The overview could not be written.', 'error');
-      if (state.ai.available === false) refreshDocForAI();
-      if (button && button.isConnected) {
-        button.disabled = false;
-        button.textContent = originalLabel;
-      }
-    } finally {
-      state.aiLoading = false;
-      if (button && button.isConnected) {
-        button.disabled = false;
-        if (button.textContent !== originalLabel) button.textContent = originalLabel;
-      }
-    }
-  }
-
-  /* ------------------------------------------------------------
-     Share
-     ------------------------------------------------------------ */
-
-  function openExport() {
-    if (!state.data) return;
-    els.lockToggle.checked = false;
-    els.lockFields.hidden = true;
-    els.exportPassword.value = '';
-    els.exportConfirm.value = '';
-    els.exportHint.value = '';
-    els.exportError.textContent = '';
-    els.shareResult.hidden = true;
-    els.shareUrl.value = '';
-    els.openLink.removeAttribute('href');
-    els.shareResultStatus.textContent = '';
-    els.shareResultNote.textContent = '';
-    resetDeleteState();
-    setShareMode(state.shares === false ? 'file' : 'link');
-    syncExportLabels();
-    if (!state.lastShare) setButtonLabel(els.createLinkBtn, 'Create link');
-    openDialog(els.exportDialog);
-    if (state.lastShare) showShareResult(state.lastShare, true);
-  }
-
-  function showShareResult(share, restored) {
-    var url = String(share && share.url || '');
-    if (!url) return;
-    if (!/^https?:\/\//i.test(url)) {
-      try {
-        url = new URL(url, window.location.origin).href;
-      } catch (error) {
-        return;
-      }
-    }
-    els.shareResult.hidden = false;
-    els.shareResultHead.textContent = restored ? 'Previous link' : 'Your link is ready';
-    els.shareUrl.value = url;
-    els.openLink.href = url;
-    els.shareResultStatus.textContent = share.protected ? 'Password protected' : 'Anyone with the link';
-    els.shareResultNote.textContent = share.protected
-      ? 'The password is asked before the page opens.'
-      : 'No password. Treat the link like the chat itself.';
-    els.shareManage.hidden = !(share && share.token);
-    resetDeleteState();
-    setButtonLabel(els.createLinkBtn, 'Create a new link');
-    if (!restored && els.shareResult.scrollIntoView) {
-      els.shareResult.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }
-  }
-
-  function resetDeleteState() {
-    if (!els.deleteConfirm) return;
-    els.deleteConfirm.hidden = true;
-    els.deleteLink.hidden = false;
-    els.deleteConfirmBtn.disabled = false;
-    els.deleteCancelBtn.disabled = false;
-  }
-
-  async function deleteShareLink() {
-    var share = state.lastShare;
-    if (!share || !share.token) return;
-    els.deleteConfirmBtn.disabled = true;
-    els.deleteCancelBtn.disabled = true;
-
-    try {
-      var response = await fetch('/api/shares?id=' + encodeURIComponent(share.id), {
-        method: 'DELETE',
-        headers: { 'x-share-token': share.token, Accept: 'application/json' }
-      });
-      var data = null;
-      try { data = await response.json(); } catch (error) { data = null; }
-      if (response.status === 404) {
-        data = { ok: true, alreadyGone: true };
-      } else if (!response.ok) {
-        throw new Error((data && data.error) || 'The link could not be deleted.');
-      }
-      state.lastShare = null;
-      scheduleSessionSave();
-      els.shareResult.hidden = true;
-      els.shareUrl.value = '';
-      els.openLink.removeAttribute('href');
-      setButtonLabel(els.createLinkBtn, 'Create link');
-      resetDeleteState();
-      showToast(data && data.alreadyGone ? 'That link was already gone.' : 'Share link deleted.');
+      var health = await requestJSON('/api/health', {}, 'offline');
+      state.server = { ai: !!health.ai, shares: !!health.shares };
     } catch (error) {
-      resetDeleteState();
-      showToast(error && error.message ? error.message : 'The link could not be deleted.', 'error');
+      state.server = { ai: false, shares: false };
+    }
+    if (state.view === 'import') {
+      syncImport();
+    } else if (state.server.ai && !document.activeElement.closest('[contenteditable], #search')) {
+      renderDoc();
     }
   }
 
-  function setShareMode(mode) {
-    state.shareMode = mode === 'file' ? 'file' : 'link';
-    els.shareTabs.forEach(function (tab) {
-      var active = tab.getAttribute('data-share-mode') === state.shareMode;
-      tab.classList.toggle('is-active', active);
-      tab.setAttribute('aria-selected', active ? 'true' : 'false');
-    });
-    els.shareLinkPanel.hidden = state.shareMode !== 'link';
-    els.shareFilePanel.hidden = state.shareMode !== 'file';
-    els.createLinkBtn.hidden = state.shareMode !== 'link';
-    els.downloadBtn.hidden = state.shareMode !== 'file';
-    syncExportLabels();
-  }
-
-  function syncExportLabels() {
-    var locked = els.lockToggle.checked;
-    var isLink = state.shareMode === 'link';
-    var unavailable = state.backend === false || state.shares === false;
-    els.lockFields.hidden = !locked;
-    els.lockSub.textContent = isLink
-      ? 'Require a password before the link opens.'
-      : 'Encrypt the file with a password.';
-    els.shareTargetLabel.textContent = unavailable
-      ? 'Share links are not available here'
-      : (locked ? 'A private page on this server' : 'A page on this server');
-    els.shareTargetSub.textContent = unavailable
-      ? 'The offline file still works.'
-      : (locked ? 'A password is required to open it.' : 'Anyone with the link can open it.');
-    els.shareProtectedTag.hidden = !locked;
-    els.exportFileLabel.textContent = locked ? 'protected-overview.html' : slugify(state.title) + '.html';
-    els.exportNote.textContent = isLink
-      ? 'The link stays on the server until you delete it.'
-      : (locked
-        ? 'The file asks for the password before showing anything. The filename stays neutral.'
-        : 'A single HTML file with the transcript and design baked in.');
-    if (isLink && unavailable) {
-      els.shareServerNote.hidden = false;
-      els.shareServerNote.innerHTML = state.backend === false
-        ? '<strong>The Chatframe server is not running.</strong> Start it with <code>npm start</code> and open <code>http://localhost:3000</code>. The offline file still works.'
-        : '<strong>Share storage is not configured on this deployment.</strong> Connect a private Vercel Blob store to the project, or use the offline file.';
-    } else {
-      els.shareServerNote.hidden = true;
-    }
-    els.createLinkBtn.disabled = isLink && unavailable;
-    els.exportError.textContent = '';
-  }
-
-  function bindExportDialog() {
-    els.shareTabs.forEach(function (tab) {
-      tab.addEventListener('click', function () { setShareMode(tab.getAttribute('data-share-mode')); });
-    });
-    els.lockToggle.addEventListener('change', function () {
-      if (!els.shareResult.hidden) {
-        els.shareResult.hidden = true;
-        els.shareUrl.value = '';
-        setButtonLabel(els.createLinkBtn, 'Create link');
-      }
-      syncExportLabels();
-      if (els.lockToggle.checked) setTimeout(function () { els.exportPassword.focus(); }, 50);
-    });
-    [els.exportPassword, els.exportConfirm, els.exportHint].forEach(function (el) {
-      el.addEventListener('input', function () {
-        els.exportError.textContent = '';
-        if (!els.shareResult.hidden) {
-          els.shareResult.hidden = true;
-          els.shareUrl.value = '';
-          setButtonLabel(els.createLinkBtn, 'Create link');
-        }
-      });
-    });
-    els.createLinkBtn.addEventListener('click', createShareLink);
-    els.downloadBtn.addEventListener('click', downloadOverview);
-    els.copyLinkBtn.addEventListener('click', copyShareLink);
-    els.deleteLink.addEventListener('click', function () {
-      els.deleteLink.hidden = true;
-      els.deleteConfirm.hidden = false;
-      els.deleteConfirmBtn.focus();
-    });
-    els.deleteCancelBtn.addEventListener('click', function () {
-      resetDeleteState();
-      els.deleteLink.focus();
-    });
-    els.deleteConfirmBtn.addEventListener('click', deleteShareLink);
-    els.printBtn.addEventListener('click', function () {
-      els.exportDialog.close();
-      setTimeout(function () { window.print(); }, 80);
-    });
-  }
-
-  function slugify(value) {
-    return String(value || 'chat-overview')
-      .toLowerCase()
-      .normalize('NFKD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 60) || 'chat-overview';
-  }
-
-  function validatePasswordFields(forFile) {
-    var password = els.exportPassword.value;
-    if (!password) {
-      els.exportError.textContent = 'Enter a password, or turn off password protection.';
-      return null;
-    }
-    if (password !== els.exportConfirm.value) {
-      els.exportError.textContent = 'The two passwords do not match.';
-      return null;
-    }
-    var hint = els.exportHint.value.trim();
-    if (hint && hint.toLowerCase().indexOf(password.toLowerCase()) !== -1) {
-      els.exportError.textContent = 'The hint must not contain the password.';
-      return null;
-    }
-    if (forFile && !(window.crypto && window.crypto.subtle)) {
-      els.exportError.textContent = 'Password protection needs a secure browser context. Open the app on localhost or https.';
-      return null;
-    }
-    els.exportError.textContent = '';
-    return password;
-  }
-
-  function setButtonLabel(button, text) {
-    if (!button) return;
-    var label = button.querySelector('span:last-child');
-    if (label) label.textContent = text;
-    else button.textContent = text;
-  }
-
-  function renderExportSheet() {
-    return ChatRenderer.renderSheet(state.data, {
-      title: state.title,
-      summary: state.summary,
-      meName: state.meName,
-      meKey: state.meKey || '',
-      style: state.style,
-      avatars: state.showAvatars,
-      filter: null,
-      interactive: false
-    });
-  }
-
-  async function createShareLink() {
-    if (!state.data) return;
-    if (state.backend === false || state.shares === false) {
-      syncExportLabels();
-      return;
-    }
-
-    var locked = els.lockToggle.checked;
-    var password = locked ? validatePasswordFields(false) : '';
-    if (locked && password === null) return;
-
-    var button = els.createLinkBtn;
-    var created = false;
-    button.disabled = true;
-    els.printBtn.disabled = true;
-    setButtonLabel(button, 'Creating…');
-    els.exportError.textContent = '';
-    els.shareResult.hidden = true;
-
-    try {
-      var response = await fetch('/api/shares', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          title: state.title,
-          summary: state.summary,
-          data: state.data,
-          theme: state.theme,
-          style: state.style,
-          avatars: state.showAvatars,
-          meName: state.meName,
-          meKey: state.meKey || '',
-          password: password,
-          hint: els.exportHint.value.trim()
-        })
-      });
-
-      var data = null;
-      try { data = await response.json(); } catch (err) { data = null; }
-      if (!response.ok) {
-        throw new Error((data && data.error) || 'The share link could not be created.');
-      }
-      if (!data || !data.url) throw new Error('The server returned no link.');
-
-      created = true;
-      state.lastShare = normalizeLastShare({
-        id: data.id,
-        token: data.manageToken || '',
-        url: data.url,
-        protected: !!data.protected,
-        createdAt: data.createdAt || ''
-      });
-      scheduleSessionSave();
-      showShareResult(state.lastShare || {
-        id: data.id,
-        token: '',
-        url: data.url,
-        protected: !!data.protected,
-        createdAt: data.createdAt || ''
-      }, false);
-    } catch (err) {
-      els.exportError.textContent = err && err.message ? err.message : 'The share link could not be created.';
-      if (state.lastShare) showShareResult(state.lastShare, true);
-    } finally {
-      button.disabled = false;
-      els.printBtn.disabled = false;
-      if (!created) setButtonLabel(button, state.lastShare ? 'Create a new link' : 'Create link');
-    }
-  }
-
-  function copyShareLink() {
-    var text = els.shareUrl.value;
-    if (!text) return;
-    var finish = function () {
-      setButtonLabel(els.copyLinkBtn, 'Copied');
-      setTimeout(function () { setButtonLabel(els.copyLinkBtn, 'Copy'); }, 1600);
+  function init() {
+    var ids = {
+      main: 'main', docView: 'doc-view', importView: 'import-view', docActions: 'doc-actions', themeBtn: 'theme-btn',
+      brandLink: 'brand-link', designBtn: 'design-btn', newBtn: 'new-btn', exportBtn: 'export-btn', importBack: 'import-back',
+      rawInput: 'raw-input', pasteWell: 'paste-well', detect: 'detect-label', charCount: 'char-count', clearRaw: 'clear-raw',
+      uploadBtn: 'upload-btn', fileInput: 'file-input', importMe: 'import-me', formatSelect: 'format-select', useAI: 'use-ai-toggle',
+      aiDesc: 'ai-desc', busy: 'busy', busyText: 'busy-text', importError: 'import-error', createBtn: 'create-btn',
+      draftNote: 'draft-note', proof: 'proof', managePanel: 'manage-panel', manageDelete: 'manage-delete',
+      designDialog: 'design-dialog', meNameInput: 'me-name-input', exportDialog: 'export-dialog', shareIntro: 'share-intro',
+      shareScope: 'share-scope', expiryField: 'expiry-field', expiry: 'expiry-select', lockRow: 'lock-row',
+      lockToggle: 'lock-toggle', lockFields: 'lock-fields', password: 'export-password', confirm: 'export-confirm',
+      hint: 'export-hint', exportError: 'export-error', shareResult: 'share-result', shareUrl: 'share-url',
+      shareNote: 'share-result-note', openLink: 'open-link', nativeShare: 'native-share', shareGo: 'share-go', toast: 'toast'
     };
-    var fallback = function () {
-      els.shareUrl.focus();
-      els.shareUrl.select();
-      try {
-        var copied = document.execCommand && document.execCommand('copy');
-        if (copied) finish();
-        else showToast('Copy the link manually.', 'error');
-      } catch (err) {
-        showToast('Copy the link manually.', 'error');
-      }
-    };
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).then(finish).catch(fallback);
-    } else {
-      fallback();
+    Object.keys(ids).forEach(function (name) { els[name] = document.getElementById(ids[name]); });
+    $$('[data-icon]').forEach(function (el) { setIcon(el, el.getAttribute('data-icon')); });
+    loadSettings();
+    applyTheme();
+    bindEvents();
+    if (!readManageLink()) {
+      if (restoreSession()) renderDoc();
+      else showImport();
     }
+    // An earlier build kept these; neither is used any more.
+    writeStored('localStorage', 'chatframe.ai.v1', null);
+    writeStored('sessionStorage', 'chatframe.session.v2', null);
+    checkServer();
   }
 
-  function loadAppCss() {
-    if (appCssPromise) return appCssPromise;
-    appCssPromise = fetch('app.css', { headers: { Accept: 'text/css' } })
-      .then(function (response) {
-        if (!response.ok) throw new Error('Could not load the page styles for the export.');
-        return response.text();
-      })
-      .catch(function (error) {
-        appCssPromise = null;
-        throw error;
-      });
-    return appCssPromise;
-  }
-
-  async function downloadOverview() {
-    if (!state.data) return;
-    var locked = els.lockToggle.checked;
-    var password = locked ? validatePasswordFields(true) : null;
-    if (locked && !password) return;
-
-    var button = els.downloadBtn;
-    button.disabled = true;
-    els.printBtn.disabled = true;
-    setButtonLabel(button, 'Preparing…');
-    els.exportError.textContent = '';
-
-    try {
-      var css = await loadAppCss();
-      var sheet = renderExportSheet();
-
-      var fileName;
-      var fileHtml;
-      if (locked) {
-        var encrypted = await encryptPayload({ title: state.title, html: sheet }, password);
-        fileHtml = buildProtectedViewer(encrypted, els.exportHint.value.trim(), css);
-        fileName = 'protected-overview.html';
-      } else {
-        fileHtml = buildOpenViewer(sheet, css);
-        fileName = slugify(state.title) + '.html';
-      }
-
-      var size = downloadFile(fileName, fileHtml);
-      els.exportDialog.close();
-      showToast('Downloaded ' + fileName + ' · ' + Math.max(1, Math.round(size / 1024)) + ' KB');
-    } catch (err) {
-      els.exportError.textContent = err && err.message ? err.message : 'The export could not be created.';
-    } finally {
-      button.disabled = false;
-      els.printBtn.disabled = false;
-      setButtonLabel(button, 'Download HTML');
-    }
-  }
-
-  function downloadFile(name, html) {
-    var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-    var url = URL.createObjectURL(blob);
-    var anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = name;
-    anchor.rel = 'noopener';
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
-    return blob.size;
-  }
-
-  function exportHead(title, css) {
-    return '<!doctype html>\n<html lang="en" data-theme="' + state.theme + '">\n<head>\n' +
-      '<meta charset="utf-8">\n' +
-      '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
-      '<meta name="robots" content="noindex,nofollow,noarchive">\n' +
-      '<meta name="referrer" content="no-referrer">\n' +
-      '<meta name="generator" content="Chatframe">\n' +
-      '<title>' + ChatRenderer.escape(title) + '</title>\n' +
-      '<style>\n' + css + '\n</style>\n' +
-      '</head>\n';
-  }
-
-  function buildOpenViewer(sheet, css) {
-    return exportHead(state.title + ' — Chatframe', css) +
-      '<body class="export-body">\n' + sheet + '\n</body>\n</html>';
-  }
-
-  function brandMarkSVG() {
-    return '<span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 256 256" fill="currentColor"><path d="M216,40H40A16,16,0,0,0,24,56V184a16,16,0,0,0,16,16h60.43l13.68,23.94a16,16,0,0,0,27.78,0L155.57,200H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM160,144H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Zm0-32H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Z"/></svg></span>';
-  }
-
-  function buildProtectedViewer(payload, hint, css) {
-    var hintHTML = hint
-      ? '<p class="gate-hint"><strong>Hint:</strong> ' + ChatRenderer.escape(hint) + '</p>'
-      : '<p class="gate-hint">This file is encrypted with a password chosen by the sender.</p>';
-
-    var script = `
-(function () {
-  var payload = ${JSON.stringify(payload)};
-  var gate = document.getElementById('gate');
-  var card = document.getElementById('gate-card');
-  var input = document.getElementById('gate-password');
-  var error = document.getElementById('gate-error');
-  var form = document.getElementById('unlock-form');
-  var content = document.getElementById('protected-content');
-  function bytes(b64) {
-    var bin = atob(b64);
-    var out = new Uint8Array(bin.length);
-    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
-  }
-  if (!(window.crypto && window.crypto.subtle)) {
-    error.textContent = 'This browser cannot open encrypted files.';
-    input.disabled = true;
-    return;
-  }
-  input.focus();
-  form.addEventListener('submit', async function (event) {
-    event.preventDefault();
-    if (!input.value) return;
-    var button = form.querySelector('button');
-    var oldLabel = button.textContent;
-    button.disabled = true;
-    button.textContent = 'Unlocking…';
-    error.textContent = '';
-    try {
-      var material = await crypto.subtle.importKey('raw', new TextEncoder().encode(input.value), { name: 'PBKDF2' }, false, ['deriveKey']);
-      var key = await crypto.subtle.deriveKey(
-        { name: 'PBKDF2', salt: bytes(payload.salt), iterations: 600000, hash: 'SHA-256' },
-        material,
-        { name: 'AES-GCM', length: 256 },
-        false,
-        ['decrypt']
-      );
-      var plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(payload.iv) }, key, bytes(payload.data));
-      var object = JSON.parse(new TextDecoder().decode(plain));
-      document.title = object.title ? object.title + ' — Chatframe' : 'Chat overview';
-      content.innerHTML = object.html;
-      content.hidden = false;
-      gate.classList.add('is-hidden');
-      setTimeout(function () { gate.remove(); }, 350);
-    } catch (err) {
-      error.textContent = 'That password is not right. Try again.';
-      card.classList.remove('is-shaking');
-      void card.offsetWidth;
-      card.classList.add('is-shaking');
-      button.disabled = false;
-      button.textContent = oldLabel;
-    }
-  });
-})();
-`;
-
-    return exportHead('Protected overview', css) +
-      '<body class="export-body">\n' +
-      '<div id="protected-content" hidden></div>\n' +
-      '<div class="gate" id="gate">\n' +
-        '<div class="gate-card" id="gate-card">\n' +
-          '<div class="gate-brand">' + brandMarkSVG() + '<span class="brand-word">Chatframe</span></div>\n' +
-          '<div class="gate-icon">' + ChatRenderer.icon('lock', 20) + '</div>\n' +
-          '<h1>This overview is locked.</h1>\n' +
-          '<p class="gate-lede">Enter the password to open it. Nothing is revealed until then.</p>\n' +
-          '<form id="unlock-form" novalidate>\n' +
-            '<input class="input" id="gate-password" type="password" placeholder="Password" maxlength="200" autocomplete="current-password" required>\n' +
-            '<button class="btn btn-primary" type="submit">Unlock overview</button>\n' +
-          '</form>\n' +
-          '<p class="gate-error" id="gate-error" role="alert"></p>\n' +
-          hintHTML + '\n' +
-          '<noscript><p class="gate-hint">This protected overview needs JavaScript to unlock.</p></noscript>\n' +
-        '</div>\n' +
-      '</div>\n' +
-      '<script>' + script + '</script>\n' +
-      '</body>\n</html>';
-  }
-
-  /* ------------------------------------------------------------
-     Encryption
-     ------------------------------------------------------------ */
-
-  function bytesToBase64(bytes) {
-    var binary = '';
-    var chunk = 0x8000;
-    for (var i = 0; i < bytes.length; i += chunk) {
-      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-    }
-    return btoa(binary);
-  }
-
-  async function deriveKey(password, salt) {
-    if (!(window.crypto && window.crypto.subtle)) {
-      throw new Error('Password protection needs a secure browser context. Open the app on localhost or https.');
-    }
-    var material = await crypto.subtle.importKey(
-      'raw',
-      new TextEncoder().encode(password),
-      { name: 'PBKDF2' },
-      false,
-      ['deriveKey']
-    );
-    return crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt: salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
-      material,
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['encrypt']
-    );
-  }
-
-  async function encryptPayload(object, password) {
-    var salt = crypto.getRandomValues(new Uint8Array(16));
-    var iv = crypto.getRandomValues(new Uint8Array(12));
-    var key = await deriveKey(password, salt);
-    var encoded = new TextEncoder().encode(JSON.stringify(object));
-    var cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, encoded);
-    return {
-      v: 1,
-      salt: bytesToBase64(salt),
-      iv: bytesToBase64(iv),
-      data: bytesToBase64(new Uint8Array(cipher))
-    };
-  }
-
-  // Boot.
   init();
 })();

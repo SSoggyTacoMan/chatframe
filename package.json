@@ -1,13 +1,14 @@
 {
   "name": "chatframe",
-  "version": "2.7.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "Paste a raw chat export and get a clean, read-only chat page, with AI reconstruction and password-protected share links.",
+  "description": "Turn a pasted chat into a readable record. Local parsing, optional AI, expiring password links.",
   "license": "MIT",
   "scripts": {
     "start": "node scripts/dev-server.js",
     "dev": "node --watch scripts/dev-server.js",
-    "build": "node scripts/build.js"
+    "build": "node scripts/build.js",
+    "test": "node --test"
   },
   "engines": {
     "node": ">22 <27"

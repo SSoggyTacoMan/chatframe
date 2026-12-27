@@ -1,17 +1,14 @@
 /* Apply the saved or system theme before first paint. */
 (function () {
+  var theme = '';
   try {
-    var raw = localStorage.getItem('chatframe.settings.v1');
-    var settings = raw ? JSON.parse(raw) : null;
-    var theme = settings && (settings.theme === 'dark' || settings.theme === 'midnight') ? 'dark' : (settings && settings.theme === 'light' ? 'light' : '');
-    if (!theme && window.matchMedia) {
-      theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    }
-    document.documentElement.setAttribute('data-theme', theme || 'light');
-    var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', (theme || 'light') === 'dark' ? '#0c1017' : '#f5f6f8');
-  } catch (error) {
-    var fallback = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    document.documentElement.setAttribute('data-theme', fallback);
+    var settings = JSON.parse(localStorage.getItem('chatframe.settings.v1'));
+    theme = settings && settings.theme;
+  } catch (error) { /* storage can be blocked */ }
+  if (theme !== 'light' && theme !== 'dark') {
+    theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }
+  document.documentElement.setAttribute('data-theme', theme);
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#0e1311' : '#f1f3ee');
 })();
