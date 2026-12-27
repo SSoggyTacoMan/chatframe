@@ -1,15 +1,15 @@
 # Chatframe
 
-> Chatframe turns a raw copied chat export into a readable, shareable conversation page. It restores speakers, timestamps, replies and system events, then lets you edit the title and overview, filter by participant, and share the result.
+> Chatframe turns a pasted chat (Snapchat, WhatsApp, Discord, or "Name: message" lines) into a numbered, searchable transcript that can be shared with an expiring password link, downloaded as one HTML file, or printed.
 
 ## Pages
 
-- [Chatframe](https://chatframe.ssoggy.com/): Paste a Snapchat, WhatsApp, Discord or Slack export and create a readable page.
-- [Privacy](https://chatframe.ssoggy.com/privacy): What is stored, how AI reconstruction works, and how share links are handled.
+- [Chatframe](https://chatframe.ssoggy.com/): paste a chat and read it.
+- [Privacy](https://chatframe.ssoggy.com/privacy): what is stored, what is sent, and how to delete it.
 
 ## Notes
 
-- The app is a static frontend with serverless endpoints for AI reconstruction, share storage and password gates.
-- Parsing can run entirely in the browser. AI is optional and depends on the deployment's configured provider.
-- Individual share pages are not intended for search indexing and are excluded from the sitemap.
-- There are no user accounts, cookies, analytics scripts, advertising trackers or external font/CDN assets.
+- Parsing runs in the browser. AI clean-up is optional, off by default, and depends on the server's configured provider.
+- Share pages run no scripts, are not indexed, and are excluded from the sitemap.
+- No accounts, cookies, analytics or external fonts.
+- A transcript is rebuilt from pasted text and is not proof of what was sent.

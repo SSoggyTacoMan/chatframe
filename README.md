@@ -1,24 +1,10 @@
 # Chatframe
 
-> [!WARNING]
-> ## 🚨 This is 100% AI-generated vibecode
->
-> **Yes, it's AI slop. I know. Every line of this project was written by AI, prompted by a human who kept saying "yeah that looks good" and "make it prettier".** There was no careful architecture review, no senior engineer looking over my shoulder, and definitely no "let me think about the edge cases first."
->
-> It works (mostly), it's useful (sometimes), and it is held together by hope, vibes, and an unreasonable number of `try/catch` blocks.
->
-> - Expect bugs, weird decisions, and code that confidently does the wrong thing.
-> - Do **not** treat this as a reference implementation or a security standard.
-> - It has **not** been professionally audited. Read the code yourself before trusting it with anything important.
-> - No warranty, no support, no promises. It's MIT-licensed — take it, fork it, fix it, laugh at it.
->
-> AI wrote this. AI will probably rewrite it. AI AI AI. 🤖
+Paste a chat you copied from Snapchat, WhatsApp, Discord or any `Name: message` app and get a numbered, searchable transcript. Filter by person, share it with a link that expires (password optional), download one offline HTML file, or print it.
 
-Paste a raw chat export and get a clean, read-only chat page. The server-side AI restores speakers, timestamps, reply quotes and system events; the app renders them as a readable conversation with participant stats. Share the result as a link with an optional password, download a self-contained HTML file, or print it to PDF.
+**Live:** <https://chatframe.ssoggy.com>
 
-**Live:** <https://chatframe.ssoggy.com> (custom domain, verified on Vercel)
-
-No chat content is bundled with the project. The app opens on an empty paste screen.
+A transcript is rebuilt from pasted text. It can be wrong or edited, so it is not proof of what was sent. Most of this code was written with AI assistance and it has not had an independent security audit; read it before trusting it with anything sensitive.
 
 ## Run locally
 
@@ -26,125 +12,65 @@ Requires **Node 22+**.
 
 ```bash
 npm install
-npm start
+npm start        # http://localhost:3000
+npm test
+npm run build    # minified static files in dist/
 ```
 
-Open <http://localhost:3000>. Locally, share records are stored as JSON files under `data/shares`.
+Locally, share records are JSON files under `data/shares`.
 
-Local development serves the readable files in `public/`. Run `npm run build` to emit the production bundle in `dist/`: static files are copied and CSS/JS are minified with esbuild, with no source maps.
+## Configuration
 
-Without an AI key, the app still works with its built-in parser for Snapchat, WhatsApp, Discord and `Name: message` copies. AI actions show a clear message until the server is configured.
+All settings are optional environment variables (`.env` locally, project settings on Vercel).
 
-### AI configuration
+| Variable | Purpose |
+| --- | --- |
+| `OPENAI_API_KEY` | Enables the AI clean-up and summary actions. Any OpenAI-compatible provider. |
+| `OPENAI_MODEL`, `OPENAI_BASE_URL` | Default `gpt-4o-mini` at `https://api.openai.com/v1`. |
+| `AI_HOURLY_LIMIT` | Total AI requests per hour across all visitors. Default 200. |
+| `BLOB_READ_WRITE_TOKEN` | Private Vercel Blob store. Required for share links on Vercel. |
+| `PUBLIC_BASE_URL` | Base URL used in share links behind a custom domain or proxy. |
+| `TRUST_PROXY` | Set to `1` behind your own reverse proxy so rate limits see client addresses. |
 
-Any OpenAI-compatible endpoint works. Set these in `.env` locally, or in the Vercel project's environment variables and redeploy:
+On Vercel: import the repo, connect a private Blob store, add the AI variables if wanted, deploy.
 
-```env
-OPENAI_API_KEY=sk-...
-OPENAI_MODEL=gpt-4o-mini
-OPENAI_BASE_URL=https://api.openai.com/v1
-```
+## Behaviour
 
-Local model example:
+- Parsing runs in the browser. AI is off by default; when the visitor turns it on, the raw text goes through `POST /api/ai/parse` to the provider.
+- Share links are rendered by the server from validated fields. They expire after 30 days unless the sharer picks 1 day, 7 days or no expiry. Expired links are refused immediately and deleted on next access or by a sweep that runs when a link is created.
+- Deleting needs the delete token, kept in the tab or saved as a private "delete link".
+- Protected links are encrypted with scrypt + AES-256-GCM. Downloaded files use PBKDF2 + AES-256-GCM in the browser.
 
-```env
-OPENAI_API_KEY=local
-OPENAI_MODEL=llama3.1
-OPENAI_BASE_URL=http://localhost:11434/v1
-```
+## Security
 
-The key is only read by the server. It is never sent to the browser.
+- Share pages: no scripts, `sandbox` CSP, `noindex`, `no-referrer`, `no-store`; link previews never quote the chat.
+- Every chat field is escaped by one renderer, covered by tests.
+- Password attempts are limited per visitor (per instance) and per link (shared across instances through Blob).
+- Share creation and AI calls have per-visitor and total limits. Per-visitor limits are in memory, so add a Vercel Firewall rule if you need hard guarantees.
+- Error reports go to Sentry without breadcrumbs, URL queries or fragments.
 
-## Deploying to Vercel
-
-The project is already deployed on Vercel and connected to a private Vercel Blob store.
-
-For a fresh deployment:
-
-1. Import the repo into Vercel.
-2. Create a private Blob store, connect it to the project, and make sure `BLOB_READ_WRITE_TOKEN` is set for production/preview.
-3. Add `OPENAI_API_KEY` only if you want AI enabled.
-4. Deploy.
-
-Static source files live in `public/`; `npm run build` emits the minified `dist/` output that Vercel serves. API routes are Vercel Functions in `api/`. Share links require persistent storage. If `BLOB_READ_WRITE_TOKEN` is missing on Vercel, link creation is disabled in the UI and the offline file still works.
-
-## What happens
-
-1. Paste a raw copy (or upload a `.txt` file), including indentation, repeated names, timestamps, quote blocks and system events.
-2. With AI on, the raw text is sent to `POST /api/ai/parse`. The server instructs the model to reconstruct the conversation as strict JSON, preserving wording. The result is normalized and given speaker counts, percentages and a time range.
-3. The overview is shown as a readable chat with an editable title and overview. You can pick which participant is you, filter by participant, and switch Light/Dark and Bubbles/Feed.
-4. Share it as a password-protected link, or download a standalone HTML file (which can also be password-encrypted in the browser).
-
-If the AI request fails, the built-in parser is used as a fallback.
-
-## Sharing and passwords
-
-### Link
-
-- Stored in a private Vercel Blob store in production, or `data/shares` locally.
-- The browser sends structured conversation data, never raw HTML. The server validates it and renders the share document itself, so stored markup is always generated by the server.
-- Without a password, the page is served to anyone with the link.
-- With a password, the HTML is encrypted at rest with a key derived from the password (scrypt + AES-256-GCM). The stored record contains the verifier, the ciphertext, the display theme, the optional hint and a hash of the delete token — not the conversation title or content.
-- The unlock page is server-rendered. A correct password decrypts the page in memory and serves it directly; the plaintext is not written back to storage or cached in a cookie. Refreshing the page asks for the password again.
-- Unlock attempts are rate-limited. There is no password recovery.
-- Revoke a new link from the share dialog with **Delete link**. The server stores only a hash of the one-time delete token, and the token stays in this browser tab. Older links can still be removed by deleting their record (`shares/<id>.json`) from the Blob store or `data/shares` locally.
-
-### Offline file
-
-- A single self-contained HTML file with the CSS inline. No external assets.
-- With a password, the file is encrypted in the browser with PBKDF2 + AES-256-GCM. The password never reaches the server.
-
-## Privacy and security
-
-- No demo transcript is included in the repository. Nothing is prerecorded or shipped as an example.
-- Pasting alone sends nothing. When AI is on and you press restore, the raw chat is sent to the AI provider configured on the server. The provider's retention policy applies.
-- Share links are server-rendered from validated structured data; clients cannot store arbitrary HTML or script in a share record.
-- Protected share links are encrypted at rest. The Blob store is private; only the function can read it. Password derivation runs off the event loop.
-- Delete tokens are random, stored only as SHA-256 hashes, and checked with a constant-time comparison.
-- The app serves a strict CSP and security headers. Share pages use a stricter CSP with scripts disabled, `sandbox`, `noindex`, `no-referrer`, and `X-Frame-Options: DENY`.
-- API bodies are size-limited and JSON endpoints require `application/json` plus a same-origin browser request.
-- No CORS is enabled.
-- If you enable AI on a public deployment, anyone with the app URL can use the AI endpoints (subject to in-memory rate limits). Protect the deployment with Vercel Firewall/Deployment Protection or add an access gate before adding a paid key.
-- The current app has no user accounts. The app itself is public; individual share links have optional passwords.
-
-## Project layout
+## Layout
 
 ```text
-public/            static app (index.html, app.css, icon.svg, favicon.ico, theme-boot.js, app.js, parser.js, renderer.js)
-api/               Vercel Functions: health, shares, share gate, AI
-lib/app.js         request routing, AI proxy, share rendering, password encryption
-lib/store.js       local filesystem / private Vercel Blob storage
-lib/gate-css.js    CSS for the server-rendered password gate
-scripts/dev-server.js  local Node server entry
-scripts/build.js     copies public/ to dist/ and minifies CSS/JS
-vercel.json        dist output, rewrites, headers, function limits
-dist/              generated production static output (gitignored)
-data/              local share storage only (gitignored)
+public/        static app: index.html, app.css, app.js, parser.js, renderer.js, fonts/
+api/           Vercel Function entry points
+lib/app.js     routing and static files
+lib/shares.js  share links, password gate, encryption
+lib/ai.js      AI proxy
+lib/store.js   filesystem or private Blob storage, expiry, shared counters
+lib/http.js    headers, body parsing, rate limiting
+test/          node:test suites
 ```
 
 ## API
 
 - `GET /api/health` → `{ ok, backend, ai, model, shares, version }`
-- `POST /api/ai/parse` → `{ overview, title, summary }`
-- `POST /api/ai/summary` → `{ summary }`
-- `POST /api/shares` → `{ id, url, protected, manageToken }`
-  - Body: `{ title, summary, data, theme, style, avatars, meName, meKey, password, hint }`
-  - `data` is the normalized conversation (`source`, `messages`); the server re-validates and re-renders it.
-- `DELETE /api/shares?id=:id` → `{ ok, id }`; requires the `x-share-token` header returned as `manageToken` when the link was created.
-- `GET /s/:id` → share page or password gate
-- `POST /s/:id` → decrypt and serve after a valid password
-
-AI endpoints are rate-limited per IP; the parse endpoint accepts up to 60,000 characters.
-
-## Notes / limits
-
-- Share records are JSON objects in Blob (or local JSON files); there is no database or account system.
-- AI quality depends on the configured model. The prompt is written for faithful reconstruction, not summarization; check the output.
-- No analytics, no external fonts, no CDN assets.
-- Dependencies are pinned and audited. The app uses `@vercel/blob@2.4.0` for private share storage.
-- The brand icon is `ChatCenteredTextFill` from Phosphor Icons (MIT). See `THIRD_PARTY_NOTICES.md`.
+- `POST /api/ai/parse` `{ text, meName }` → `{ overview, title, summary }`
+- `POST /api/ai/summary` `{ transcript }` → `{ summary }`
+- `POST /api/shares` `{ title, summary, data, theme, style, avatars, meName, meKey, password, hint, expiresIn }` → `{ id, url, protected, createdAt, expiresAt, manageToken }`
+- `DELETE /api/shares?id=:id` with `x-share-token`
+- `GET /s/:id`, `POST /s/:id` (password)
 
 ## License
 
-Released under the [MIT License](LICENSE). The Chatframe name, wordmark and logo are not covered by the license.
-
+Released under the [MIT License](LICENSE). The Chatframe name, wordmark and logo are not covered by the license. Fonts are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

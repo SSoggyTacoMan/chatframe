@@ -17,6 +17,13 @@
   var GENERIC_TIME_RE = /^\s*\[?(\d{1,2}:\d{2}(?::\d{2})?)\s*([ap]\.?m\.?)?\]?\s*[-–—]?\s*([^:\n]{1,50}?):\s?(.*)$/i;
   var GENERIC_RE = /^\s*([^:\n\[\]]{1,50}?):\s?(.*)$/;
 
+  // A stamp with no "Name:" after it is how WhatsApp writes its own notices.
+  var WA_STAMP_RE = /^\s*(?:\[\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\]|\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\s*[-–—])\s*(.+)$/i;
+  // Header patterns backtrack across runs of whitespace; very long runs are
+  // never meaningful in a chat copy, so cap them before any of them run.
+  var LONG_SPACE_RE = /[^\S\n]{33,}/g;
+  var LONG_SPACE = '                                ';
+
   var NOISE_LINES = [
     /^you are using snapchat for web\.?$/i,
     /^thumbnailfavicon$/i,
@@ -26,14 +33,14 @@
   var MEDIA_RE = /^(?:<)?(?:media|image|video|audio|sticker|gif|document|contact card|location) omitted(?:>)?$|^<media omitted>$/i;
 
   var SYSTEM_PATTERNS = [
-    { re: /^(.+?)\s+took a screenshot of (?:the )?chat!?$/i, type: 'screenshot', text: 'took a screenshot of the chat' },
-    { re: /^(.+?)\s+took a screenshot!?$/i, type: 'screenshot', text: 'took a screenshot' },
-    { re: /^(.+?)\s+deleted a chat!?$/i, type: 'delete', text: 'deleted a chat' },
-    { re: /^(.+?)\s+left the chat!?$/i, type: 'leave', text: 'left the chat' },
-    { re: /^(.+?)\s+joined the chat!?$/i, type: 'join', text: 'joined the chat' },
-    { re: /^(.+?)\s+created the group!?$/i, type: 'create', text: 'created the group' },
-    { re: /^(.+?)\s+was added to the group!?$/i, type: 'join', text: 'was added to the group' },
-    { re: /^(.+?)\s+added (.+?) to the group!?$/i, type: 'add', text: 'added someone to the group' }
+    { re: /^(.{1,60}?)\s+took a screenshot of (?:the )?chat!?$/i, type: 'screenshot', text: 'took a screenshot of the chat' },
+    { re: /^(.{1,60}?)\s+took a screenshot!?$/i, type: 'screenshot', text: 'took a screenshot' },
+    { re: /^(.{1,60}?)\s+deleted a chat!?$/i, type: 'delete', text: 'deleted a chat' },
+    { re: /^(.{1,60}?)\s+left the chat!?$/i, type: 'leave', text: 'left the chat' },
+    { re: /^(.{1,60}?)\s+joined the chat!?$/i, type: 'join', text: 'joined the chat' },
+    { re: /^(.{1,60}?)\s+created the group!?$/i, type: 'create', text: 'created the group' },
+    { re: /^(.{1,60}?)\s+was added to the group!?$/i, type: 'join', text: 'was added to the group' },
+    { re: /^(.{1,60}?)\s+added (.{1,200}?) to the group!?$/i, type: 'add', text: 'added someone to the group' }
   ];
 
   function normalizeText(value) {
@@ -41,13 +48,14 @@
       .replace(/\r\n?/g, '\n')
       .replace(/\t/g, '    ')
       .replace(ZERO_WIDTH, '')
+      .replace(LONG_SPACE_RE, LONG_SPACE)
       .replace(/[ \u00A0]+$/gm, '')
       .replace(/\n{3,}/g, '\n\n')
       .trim();
   }
 
   function preprocess(input) {
-    var raw = String(input || '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').replace(ZERO_WIDTH, '');
+    var raw = String(input || '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').replace(ZERO_WIDTH, '').replace(LONG_SPACE_RE, LONG_SPACE);
     var lines = raw.split('\n').map(function (line) {
       return line.replace(/\s+$/, '');
     });
@@ -347,7 +355,7 @@
       if (b === blocks.length - 1) {
         var last = body.length - 1;
         while (last >= 0 && isBlank(body[last])) last--;
-        if (last > 0 && isPlausibleName(body[last].trim(), knownNames) && !parseClockLine(body[last].trim())) {
+        if (last > 0 && knownNames.has(nameKey(body[last].trim()))) {
           body = body.slice(0, last);
           warnings.push('The last line was an incomplete message header and was left out.');
         }
@@ -392,14 +400,20 @@
     return null;
   }
 
-  function whatsAppSystem(text) {
-    var t = text.trim();
-    if (!t) return null;
-    if (/^messages and calls are end-to-end encrypted/i.test(t)) return { text: 'Messages and calls are end-to-end encrypted.' };
-    if (/(changed the subject|changed this group's icon|changed the group name|added|removed|left|joined using this group's invite link|created group|changed their phone number|pinned a message)/i.test(t) && t.length < 180) {
-      return { text: t };
-    }
-    return null;
+  function whatsAppSystem(line) {
+    if (/^\s*messages and calls are end-to-end encrypted/i.test(line)) return 'Messages and calls are end-to-end encrypted.';
+    var m = WA_STAMP_RE.exec(line);
+    return m ? m[1].trim() : '';
+  }
+
+  // Collect continuation lines and join once, so long messages stay linear.
+  function joinBodies(messages) {
+    messages.forEach(function (message) {
+      if (!message.lines) return;
+      message.text = normalizeText(message.lines.join('\n'));
+      delete message.lines;
+    });
+    return messages;
   }
 
   function parseWhatsApp(lines) {
@@ -410,7 +424,7 @@
     lines.forEach(function (line) {
       var trimmed = line.trim();
       if (!trimmed) {
-        if (current) current.text = normalizeText(current.text + '\n');
+        if (current) current.lines.push('');
         return;
       }
       var parsed = parseWhatsAppMessage(line);
@@ -430,7 +444,7 @@
           hasMeridiem: clock.hasMeridiem,
           date: parsed.date,
           dayLabel: parsed.date,
-          text: text,
+          lines: [text],
           quotes: [],
           preview: null,
           attachment: attachment
@@ -438,22 +452,19 @@
         messages.push(current);
         return;
       }
-      var system = whatsAppSystem(trimmed);
+      var system = whatsAppSystem(line);
       if (system) {
-        messages.push({ type: 'system', actorRaw: '', actionType: 'info', actionText: system.text });
+        messages.push({ type: 'system', actorRaw: '', actionType: 'info', actionText: system });
         current = null;
         return;
       }
       if (current) {
-        if (MEDIA_RE.test(trimmed)) {
-          current.attachment = true;
-          return;
-        }
-        current.text = normalizeText(current.text + '\n' + trimmed);
+        if (MEDIA_RE.test(trimmed)) current.attachment = true;
+        else current.lines.push(trimmed);
       }
     });
 
-    return { messages: messages, warnings: warnings, source: 'whatsapp' };
+    return { messages: joinBodies(messages), warnings: warnings, source: 'whatsapp' };
   }
 
   function decodedSender(value) {
@@ -495,7 +506,7 @@
           hasMeridiem: clock.hasMeridiem,
           date: dayLabel,
           dayLabel: dayLabel,
-          text: '',
+          lines: [],
           quotes: [],
           preview: null,
           attachment: false
@@ -504,13 +515,13 @@
         return;
       }
       if (current) {
-        current.text = normalizeText(current.text + '\n' + (line.indexOf('> ') === 0 ? line.slice(2) : line));
-      } else {
+        current.lines.push(line.indexOf('> ') === 0 ? line.slice(2) : line);
+      } else if (!warnings.length) {
         warnings.push('Some text before the first Discord message header was skipped.');
       }
     });
 
-    return { messages: messages, warnings: warnings, source: 'discord' };
+    return { messages: joinBodies(messages), warnings: warnings, source: 'discord' };
   }
 
   function parseGeneric(lines) {
@@ -547,18 +558,18 @@
           hasMeridiem: clock ? clock.hasMeridiem : false,
           date: '',
           dayLabel: '',
-          text: text.trim(),
+          lines: [text.trim()],
           quotes: [],
           preview: null,
           attachment: false
         };
         messages.push(current);
       } else if (current) {
-        current.text = normalizeText(current.text + '\n' + trimmed);
+        current.lines.push(trimmed);
       }
     });
 
-    return { messages: messages, warnings: warnings, source: 'generic' };
+    return { messages: joinBodies(messages), warnings: warnings, source: 'generic' };
   }
 
   function detectFormat(input) {
@@ -681,6 +692,8 @@
     });
 
     var keys = Array.from(counts.keys());
+    // Alias matching compares every pair of names; a real chat never has this many.
+    if (keys.length > 200) return;
     var groups = [];
     keys.forEach(function (key) {
       var group = groups.find(function (candidate) {

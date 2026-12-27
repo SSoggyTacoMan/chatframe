@@ -17,7 +17,7 @@ const OUT = path.join(ROOT, 'dist');
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.cpSync(SOURCE, OUT, { recursive: true });
 
-const JS_FILES = ['app.js', 'parser.js', 'renderer.js', 'theme-boot.js'];
+const JS_FILES = ['app.js', 'parser.js', 'renderer.js', 'theme-boot.js', 'sentry-init.js'];
 const CSS_FILES = ['app.css'];
 
 function size(file) {
