@@ -1,4 +1,4 @@
-/* Chatframe app: paste, read, share. */
+/* Chatframe app: paste, read, filter, share. */
 (function () {
   'use strict';
 
@@ -11,10 +11,6 @@
   var AI_TIMEOUT_MS = 65000;
   var AI_MAX_CHARS = 60000;
   var MAX_RAW_CHARS = 200000;
-  var FONT_FILES = [
-    ['/fonts/atkinson-latin.woff2', false], ['/fonts/archivo-latin.woff2', false],
-    ['/fonts/atkinson-latin-ext.woff2', true], ['/fonts/archivo-latin-ext.woff2', true]
-  ];
 
   var state = {
     view: 'import',
@@ -24,8 +20,8 @@
     meName: 'You',
     meKey: '',
     theme: 'light',
-    style: 'feed',
-    showAvatars: false,
+    style: 'bubbles',
+    showAvatars: true,
     useAI: false,
     filter: '',
     query: '',
@@ -38,7 +34,7 @@
   };
 
   var els = {};
-  var sessionTimer, toastTimer, previewTimer;
+  var sessionTimer, toastTimer, detectTimer;
 
   /* ------------------------------------------------------------
      Storage
@@ -56,21 +52,22 @@
     try {
       if (value === null) window[store].removeItem(key);
       else window[store].setItem(key, JSON.stringify(value));
-    } catch (error) { /* private mode or quota: the app still works */ }
+    } catch (error) { /* private mode or quota */ }
   }
 
   function loadSettings() {
     var s = readJSON('localStorage', SETTINGS_KEY) || {};
     state.theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    state.style = s.style === 'bubbles' && s.v === 2 ? 'bubbles' : 'feed';
-    state.showAvatars = s.v === 2 && s.avatars === true;
+    // Reset v2 transcript-reader defaults back to bubbles + avatars.
+    state.style = s.v === 3 && s.style === 'feed' ? 'feed' : 'bubbles';
+    state.showAvatars = s.v === 3 ? s.avatars !== false : true;
     state.useAI = s.useAI === true;
     state.meName = typeof s.meName === 'string' && s.meName.trim() ? s.meName.trim() : 'You';
   }
 
   function saveSettings() {
     writeStored('localStorage', SETTINGS_KEY, {
-      v: 2,
+      v: 3,
       theme: state.theme,
       style: state.style,
       avatars: state.showAvatars,
@@ -115,12 +112,13 @@
   }
 
   /* ------------------------------------------------------------
-     Small UI helpers
+     UI helpers
      ------------------------------------------------------------ */
 
   function setIcon(el, name) {
+    var size = Number(el.getAttribute('data-icon-size')) || 16;
     el.setAttribute('data-icon', name);
-    el.innerHTML = ChatRenderer.icon(name, 18);
+    el.innerHTML = ChatRenderer.icon(name, size);
   }
 
   function toast(message, isError) {
@@ -128,7 +126,7 @@
     els.toast.textContent = message;
     els.toast.classList.toggle('is-error', !!isError);
     els.toast.classList.add('is-visible');
-    toastTimer = setTimeout(function () { els.toast.classList.remove('is-visible'); }, Math.max(3000, message.length * 65));
+    toastTimer = setTimeout(function () { els.toast.classList.remove('is-visible'); }, Math.max(2800, message.length * 60));
   }
 
   function count(value, word) {
@@ -153,7 +151,7 @@
       throw new Error('Could not reach the server. Check your connection and try again.');
     }
     var data = null;
-    try { data = await response.json(); } catch (error) { /* not JSON */ }
+    try { data = await response.json(); } catch (error) { /* non-JSON */ }
     if (!response.ok || !data) {
       throw Object.assign(new Error((data && data.error) || failure), { status: response.status });
     }
@@ -163,13 +161,13 @@
   function applyTheme() {
     document.documentElement.setAttribute('data-theme', state.theme);
     var meta = $('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', state.theme === 'dark' ? '#0e1311' : '#f1f3ee');
+    if (meta) meta.setAttribute('content', state.theme === 'dark' ? '#111316' : '#f4f5f7');
     setIcon(els.themeBtn.firstElementChild, state.theme === 'dark' ? 'sun' : 'moon');
     els.themeBtn.setAttribute('aria-label', state.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
   }
 
   /* ------------------------------------------------------------
-     Transcript view
+     Chat view
      ------------------------------------------------------------ */
 
   function viewOptions(extra) {
@@ -194,28 +192,23 @@
     els.docView.hidden = false;
     els.docActions.hidden = false;
     els.docView.innerHTML = ChatRenderer.renderSheet(state.data, viewOptions());
-    els.docView.classList.toggle('is-fresh', !!(options && options.fresh));
-    syncResultCount();
-    document.title = (state.title || 'Conversation') + ' · Chatframe';
+    document.title = (state.title || 'Conversation') + ' — Chatframe';
     if (options && options.fresh) window.scrollTo(0, 0);
   }
 
-  /* Filtering only replaces the list, so the search box keeps focus. */
-  function renderTurns() {
-    els.docView.classList.remove('is-fresh');
-    $('#turns').innerHTML = ChatRenderer.renderTurns(state.data, viewOptions());
-    $$('[data-filter]').forEach(function (chip) {
-      chip.setAttribute('aria-pressed', String(chip.getAttribute('data-filter') === state.filter));
+  /* Update only the chat body and filter notice so #search keeps focus. */
+  function updateChatFilter() {
+    var options = viewOptions();
+    var turns = $('#turns');
+    if (turns) turns.innerHTML = ChatRenderer.renderTurns(state.data, options);
+    var ctx = ChatRenderer.buildContext(state.data, options);
+    var note = $('#filter-note');
+    if (note) note.outerHTML = ChatRenderer.renderFilterNote(state.data, ctx, options);
+    $$('.person[data-filter]').forEach(function (button) {
+      var active = button.getAttribute('data-filter') === state.filter;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
     });
-    syncResultCount();
-  }
-
-  function syncResultCount() {
-    var target = $('#result-count');
-    if (!target) return;
-    target.textContent = state.filter || state.query.trim()
-      ? 'Showing ' + ChatRenderer.countVisible(state.data, viewOptions()) + ' of ' + count(state.data.stats.totalMessageCount, 'message')
-      : '';
   }
 
   function clearFilters() {
@@ -223,7 +216,7 @@
     state.query = '';
     var search = $('#search');
     if (search) search.value = '';
-    renderTurns();
+    updateChatFilter();
   }
 
   function rebuild() {
@@ -250,16 +243,15 @@
 
   function bindDocEvents() {
     els.docView.addEventListener('click', function (event) {
-      var chip = event.target.closest('[data-filter]');
-      if (chip) {
-        state.filter = chip.getAttribute('data-filter');
-        renderTurns();
+      var person = event.target.closest('.person[data-filter]');
+      if (person) {
+        var key = person.getAttribute('data-filter');
+        state.filter = state.filter === key ? '' : key;
+        updateChatFilter();
       } else if (event.target.closest('[data-clear-filters]')) {
         clearFilters();
       } else if (event.target.closest('#ai-summary-btn')) {
         summarise();
-      } else if (event.target.closest('.map a') && (state.filter || state.query)) {
-        clearFilters();
       }
     });
 
@@ -276,16 +268,17 @@
     els.docView.addEventListener('input', function (event) {
       if (event.target.id === 'search') {
         state.query = event.target.value;
-        renderTurns();
+        updateChatFilter();
         return;
       }
       var editable = event.target.closest('[data-edit]');
       if (!editable) return;
       if (editable.getAttribute('data-edit') === 'title') {
         state.title = editable.textContent.replace(/\s+/g, ' ').trim().slice(0, 200) || 'Conversation';
-        document.title = state.title + ' · Chatframe';
+        document.title = state.title + ' — Chatframe';
       } else {
         state.summary = editable.innerText.trim().slice(0, 2000);
+        editable.classList.toggle('is-empty', !state.summary);
       }
       saveSession();
     });
@@ -294,7 +287,10 @@
       var editable = event.target.closest('[data-edit]');
       if (!editable) return;
       if (editable.getAttribute('data-edit') === 'title') editable.textContent = state.title;
-      else if (!state.summary) editable.textContent = '';
+      else if (!state.summary) {
+        editable.textContent = '';
+        editable.classList.add('is-empty');
+      }
     });
 
     els.docView.addEventListener('keydown', function (event) {
@@ -314,7 +310,7 @@
   }
 
   /* ------------------------------------------------------------
-     Paste screen
+     Import screen
      ------------------------------------------------------------ */
 
   function showImport(options) {
@@ -323,12 +319,11 @@
     els.importView.hidden = false;
     els.docActions.hidden = true;
     els.importBack.hidden = !state.data;
-    els.draftNote.hidden = !state.data;
     els.importMe.value = state.meName !== 'You' ? state.meName : '';
     els.importError.textContent = '';
-    document.title = 'Chatframe: turn a pasted chat into a readable transcript';
+    document.title = 'Chatframe — turn chat exports into readable pages';
     syncImport();
-    updatePreview();
+    updateDetect();
     window.scrollTo(0, 0);
     if (options && options.focus) els.rawInput.focus({ preventScroll: true });
   }
@@ -341,19 +336,24 @@
     var raw = els.rawInput.value;
     var busy = !!state.abort;
     var tooLong = state.useAI && raw.length > AI_MAX_CHARS;
-    els.useAI.disabled = state.server.ai !== true || busy;
-    els.useAI.checked = state.server.ai === true && state.useAI;
+    var aiReady = state.server.ai === true;
+    els.useAI.disabled = !aiReady || busy;
+    els.useAI.checked = aiReady && state.useAI;
+    els.useAIRow.classList.toggle('is-disabled', !aiReady);
     var description;
     if (state.server.ai === null) description = 'Checking whether this server has AI…';
-    else if (!state.server.ai) description = 'Not available on this server. Your chat is read in this browser.';
-    else if (!state.useAI) description = 'Off. Your chat is read in this browser and not sent anywhere.';
-    else if (tooLong) description = 'This chat is over the 60,000 character AI limit, so it will be read in this browser.';
-    else description = 'On. When you open the transcript, the text is sent to this server’s AI provider.';
+    else if (!aiReady) description = 'Not available on this server. Parsing stays in your browser.';
+    else if (!state.useAI) description = 'Off. Your chat is parsed in this browser and not sent anywhere.';
+    else if (tooLong) description = 'Over the 60,000 character AI limit, so the built-in parser will be used.';
+    else description = 'On. When you open the chat, the text is sent to this server’s AI provider.';
     els.aiDesc.textContent = description;
+    els.importNote.textContent = willUseAI()
+      ? 'Pasting alone sends nothing. Clicking Restore sends the text to this server’s AI.'
+      : 'Pasting alone sends nothing. With AI off, everything stays in your browser.';
     els.charCount.textContent = count(raw.length, 'character');
     els.clearRaw.hidden = !raw || busy;
     els.createBtn.disabled = busy || !raw.trim();
-    els.createBtn.textContent = busy ? 'Working…' : willUseAI() ? 'Send to AI and open' : 'Open transcript';
+    els.createLabel.textContent = busy ? 'Working…' : willUseAI() ? 'Restore with AI' : 'Open chat';
     els.busy.hidden = !busy;
     [els.rawInput, els.uploadBtn, els.importMe].forEach(function (el) { el.disabled = busy; });
     els.formatSelect.disabled = busy || willUseAI();
@@ -370,36 +370,32 @@
     }
   }
 
-  function updatePreview() {
+  function updateDetect() {
     var raw = els.rawInput.value.slice(0, MAX_RAW_CHARS).trim();
+    els.detect.classList.remove('is-ok', 'is-unknown');
     if (!raw) {
-      els.detect.textContent = '';
-      els.proof.innerHTML = '<div class="proof-empty"><p>As you paste, the first lines show up here, so you can check the names are right before going on.</p>' +
-        '<i style="width:28%"></i><i style="width:82%"></i><i style="width:64%"></i><i style="width:22%"></i><i style="width:71%"></i></div>';
+      els.detect.textContent = 'Waiting for text';
+      els.pasteFormat.textContent = els.formatSelect.value === 'auto' ? 'Auto-detect' : els.formatSelect.options[els.formatSelect.selectedIndex].text;
       return;
     }
     var parsed = parseLocally(raw);
     if (!parsed || parsed.error) {
-      els.detect.textContent = 'Format not recognised';
-      els.proof.innerHTML = '<div class="proof-empty"><p>No messages found yet. Paste a bit more, choose the format by hand' +
-        (state.server.ai ? ', or turn on AI clean-up for messy copies.' : '. Lines like “Sam: hello” always work.') + '</p></div>';
+      els.detect.textContent = 'Format not recognized';
+      els.detect.classList.add('is-unknown');
+      els.pasteFormat.textContent = 'Try choosing a format below';
       return;
     }
-    var total = parsed.stats.totalMessageCount;
-    var source = parsed.detected.label === 'Unknown' ? 'Unsure of format' : parsed.detected.label;
-    els.detect.textContent = source + ' · ' + count(total, 'message') + ' · ' + count(parsed.participants.length, 'name');
-    var shown = parsed.messages.slice(0, 8);
-    els.proof.innerHTML = '<div class="proof sheet-preview style-script no-initials" inert><ol class="turns">' +
-      ChatRenderer.renderTurns(Object.assign({}, parsed, { messages: shown }), { meName: els.importMe.value.trim() || 'You' }) +
-      '</ol></div>' +
-      (parsed.messages.length > shown.length ? '<p class="proof-more">and ' + (parsed.messages.length - shown.length) + ' more lines</p>' : '');
+    var label = parsed.detected.label === 'Unknown' ? 'Plain text' : parsed.detected.label;
+    els.detect.textContent = label + ' · ' + count(parsed.stats.totalMessageCount, 'message');
+    els.detect.classList.add('is-ok');
+    els.pasteFormat.textContent = count(parsed.participants.length, 'person').replace('persons', 'people');
   }
 
   function onRawChanged() {
     els.importError.textContent = '';
     syncImport();
-    clearTimeout(previewTimer);
-    previewTimer = setTimeout(updatePreview, els.rawInput.value.length > 20000 ? 500 : 150);
+    clearTimeout(detectTimer);
+    detectTimer = setTimeout(updateDetect, els.rawInput.value.length > 20000 ? 400 : 120);
   }
 
   function setRawText(text) {
@@ -412,15 +408,14 @@
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) return toast('That file is over 5 MB. Split it into smaller parts.', true);
     file.text().then(function (text) {
-      // A NUL byte means this is not text (a zip or photo, say).
       if (text.indexOf('\u0000') !== -1) return toast('That is not a text file. Unzip the export and pick the .txt inside.', true);
       setRawText(text);
     }, function () { toast('Could not read that file.', true); });
   }
 
   function inferMeKey(data, meName) {
-    var marked = data.participants.filter(function (p) { return p.isMe; })[0];
-    if (marked) return marked.key;
+    var markedMe = data.participants.filter(function (p) { return p.isMe; })[0];
+    if (markedMe) return markedMe.key;
     var key = ChatParser.nameKey(meName);
     return key !== 'you' && data.participants.some(function (p) { return p.key === key; }) ? key : '';
   }
@@ -433,7 +428,7 @@
     return (others.length < data.participants.length ? 'Chat with ' : 'Chat between ') + names.join(others.length === 2 ? ' and ' : ', ');
   }
 
-  async function createTranscript() {
+  async function createChat() {
     if (state.abort) return;
     var raw = els.rawInput.value.slice(0, MAX_RAW_CHARS).trim();
     if (!raw) return els.rawInput.focus();
@@ -446,7 +441,7 @@
       var controller = new AbortController();
       var started = Date.now();
       var tick = function () {
-        els.busyText.textContent = 'The AI is reading the chat… ' + Math.round((Date.now() - started) / 1000) + 's (usually under a minute)';
+        els.busyText.textContent = 'Reading with AI… ' + Math.round((Date.now() - started) / 1000) + 's';
       };
       var ticker = setInterval(tick, 1000);
       var timeout = setTimeout(function () { controller.abort(); }, AI_TIMEOUT_MS);
@@ -463,7 +458,7 @@
         if (!result.overview) throw new Error('The AI returned nothing usable.');
       } catch (error) {
         result = null;
-        aiProblem = error.name === 'AbortError' ? 'AI stopped.' : error.message;
+        aiProblem = error.name === 'AbortError' ? 'AI cancelled.' : error.message;
       }
       clearInterval(ticker);
       clearTimeout(timeout);
@@ -474,10 +469,10 @@
     var data = result ? result.overview : parseLocally(raw);
     if (!data || data.error || !data.stats.totalMessageCount) {
       els.importError.textContent = (aiProblem ? aiProblem + ' ' : '') +
-        'No messages could be read. Choose the format by hand, or check that you copied the conversation itself.';
+        'No messages could be read. Choose a format manually or check that you copied the conversation itself.';
       return;
     }
-    if (aiProblem) data.warnings = [aiProblem + ' This was read on your device instead, so check the names.'].concat(data.warnings || []);
+    if (aiProblem) data.warnings = [aiProblem + ' Parsed in your browser instead — double-check speakers and times.'].concat(data.warnings || []);
 
     state.data = data;
     state.meName = meName;
@@ -492,10 +487,6 @@
     els.rawInput.value = '';
     renderDoc({ fresh: true });
     els.main.focus({ preventScroll: true });
-  }
-
-  function newChat() {
-    showImport({ focus: true });
   }
 
   /* ------------------------------------------------------------
@@ -518,9 +509,10 @@
     if (state.summarising) return;
     var data = state.data;
     var button = $('#ai-summary-btn');
+    var original = button.textContent;
     state.summarising = true;
     button.disabled = true;
-    button.textContent = 'Sending to AI…';
+    button.textContent = 'Writing…';
     try {
       var result = await requestJSON('/api/ai/summary', {
         method: 'POST',
@@ -534,7 +526,7 @@
     } catch (error) {
       toast(error.message, true);
       button.disabled = false;
-      button.textContent = 'Summarise with AI';
+      button.textContent = original;
     } finally {
       state.summarising = false;
     }
@@ -545,10 +537,16 @@
      ------------------------------------------------------------ */
 
   function syncDesign() {
-    var current = { 'style-choices': state.style, 'theme-choices': state.theme, 'avatar-choices': state.showAvatars ? 'show' : 'hide' };
+    var current = {
+      'style-choices': state.style,
+      'theme-choices': state.theme,
+      'avatar-choices': state.showAvatars ? 'show' : 'hide'
+    };
     Object.keys(current).forEach(function (id) {
       $$('#' + id + ' button').forEach(function (button) {
-        button.setAttribute('aria-pressed', String(button.getAttribute('data-value') === current[id]));
+        var active = button.getAttribute('data-value') === current[id];
+        button.setAttribute('aria-pressed', String(active));
+        button.classList.toggle('is-active', active);
       });
     });
   }
@@ -590,10 +588,17 @@
      Share: link, file, print
      ------------------------------------------------------------ */
 
+  function fileSlug() {
+    return (state.title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'chat') + '.html';
+  }
+
   function openShare() {
     els.lockToggle.checked = false;
     els.password.value = els.confirm.value = els.hint.value = '';
     els.expiry.value = '30d';
+    els.deleteConfirm.hidden = true;
+    els.deleteLink.hidden = false;
+    els.exportFileLabel.textContent = fileSlug();
     setShareMode(state.server.shares === false ? 'file' : 'link');
     els.exportDialog.showModal();
   }
@@ -603,30 +608,37 @@
     $$('[data-mode]').forEach(function (tab) {
       var active = tab.getAttribute('data-mode') === mode;
       tab.setAttribute('aria-selected', String(active));
+      tab.classList.toggle('is-active', active);
       tab.tabIndex = active ? 0 : -1;
-      if (active) $('#share-panel').setAttribute('aria-labelledby', tab.id);
     });
+    els.shareLinkPanel.hidden = mode !== 'link';
+    els.shareFilePanel.hidden = mode !== 'file';
     syncShare();
   }
 
   function syncShare() {
     var mode = state.shareMode;
     var unavailable = mode === 'link' && state.server.shares === false;
-    var locked = els.lockToggle.checked && mode !== 'print';
+    var locked = els.lockToggle.checked && !unavailable;
     var total = count(state.data.stats.totalMessageCount, 'message');
     var filtered = !!(state.filter || state.query.trim());
-    els.shareIntro.textContent = {
-      link: unavailable ? 'Links are not set up on this server. Use a file instead.' : 'Upload a read-only copy and get a link to it.',
-      file: 'Download one HTML file that opens offline. Nothing is uploaded.',
-      print: 'Opens your browser’s print window. Choose “Save as PDF” there for a PDF.'
-    }[mode];
-    els.shareScope.textContent = mode === 'print' && filtered
-      ? 'Prints only what is showing now: ' + ChatRenderer.countVisible(state.data, viewOptions()) + ' of ' + total + '.'
-      : 'Includes the whole chat (' + total + ') and your summary' + (filtered ? ', not just what your filter shows.' : '.');
+
+    els.shareServerNote.hidden = !unavailable;
     els.expiryField.hidden = mode !== 'link' || unavailable;
-    els.lockRow.hidden = mode === 'print' || unavailable;
-    els.lockFields.hidden = !locked || unavailable;
+    els.lockRow.hidden = unavailable;
+    els.lockFields.hidden = !locked;
+    els.lockSub.textContent = mode === 'link'
+      ? 'Require a password before the link opens.'
+      : 'Encrypt the file in your browser before downloading.';
+    els.shareIntro.textContent = locked
+      ? 'Encrypted before storage. Visitors need the password.'
+      : 'Anyone with the link can open it.';
+    els.shareScope.textContent = filtered
+      ? 'Shares the full conversation (' + total + '), not just the filtered messages.'
+      : 'Includes all ' + total + ' and your overview.';
+    els.exportFileLabel.textContent = locked ? 'protected-chat.html' : fileSlug();
     els.exportError.textContent = '';
+
     var share = mode === 'link' ? state.lastShare : null;
     els.shareResult.hidden = !share;
     if (share) {
@@ -634,32 +646,32 @@
       els.openLink.href = share.url;
       els.shareNote.textContent = (share.protected ? 'Password required. ' : 'Anyone with this link can read it. ') +
         (share.expiresAt ? 'Expires ' + new Date(share.expiresAt).toLocaleDateString(undefined, { dateStyle: 'long' }) + '.' : 'Stays until you delete it.') +
-        ' Keep the delete link if you may want to remove it later: closing this tab forgets it.';
+        ' Keep the delete link if you may want to remove it after closing this tab.';
       els.nativeShare.hidden = !navigator.share;
+      els.deleteConfirm.hidden = true;
+      els.deleteLink.hidden = false;
     }
+
+    els.exportNote.textContent = mode === 'link'
+      ? 'Links expire after the chosen time and can be deleted with the delete link.'
+      : 'Encrypted files use PBKDF2 + AES-256-GCM in your browser. Nothing is uploaded.';
     els.shareGo.disabled = unavailable;
-    els.shareGo.textContent = mode === 'link' ? (share ? 'Create another link' : 'Create link') : mode === 'file' ? 'Download file' : 'Print';
+    els.shareGo.textContent = mode === 'link' ? (share ? 'Create new link' : 'Create link') : 'Download HTML';
   }
 
-  /* Returns '' when no password was asked for, null when the fields are wrong. */
   function readPassword() {
     if (!els.lockToggle.checked) return '';
     var password = els.password.value;
     var hint = els.hint.value.trim().toLowerCase();
-    var problem = !password ? 'Enter a password, or untick the box.'
-      : password !== els.confirm.value ? 'The two passwords are different.'
-        : password.length > 3 && hint.indexOf(password.toLowerCase()) !== -1 ? 'The hint gives away the password.'
+    var problem = !password ? 'Enter a password, or uncheck password protection.'
+      : password !== els.confirm.value ? 'The two passwords do not match.'
+        : password.length > 3 && hint.indexOf(password.toLowerCase()) !== -1 ? 'The hint must not contain the password.'
           : '';
     els.exportError.textContent = problem;
     return problem ? null : password;
   }
 
   async function runShare() {
-    if (state.shareMode === 'print') {
-      els.exportDialog.close();
-      window.print();
-      return;
-    }
     els.exportError.textContent = '';
     var password = readPassword();
     if (password === null) return;
@@ -701,7 +713,8 @@
       protected: result.protected, expiresAt: result.expiresAt
     };
     saveSessionNow();
-    els.password.value = els.confirm.value = '';
+    els.password.value = els.confirm.value = els.hint.value = '';
+    els.lockToggle.checked = false;
     els.shareResult.hidden = false;
     els.shareResult.scrollIntoView({ block: 'nearest' });
   }
@@ -727,8 +740,6 @@
     return true;
   }
 
-  /* #delete=<id>.<token> lets the owner revoke from any device. The fragment
-     is never sent to the server, and is removed from the address bar at once. */
   function readManageLink() {
     var match = /^#delete=([A-Za-z0-9_-]{8,32})\.([A-Za-z0-9_-]{16,200})$/.exec(location.hash);
     if (!match) return false;
@@ -740,15 +751,21 @@
     return true;
   }
 
+  async function loadAppCss() {
+    var response = await fetch('/app.css');
+    if (!response.ok) throw new Error('Could not load the page styles. Reload and try again.');
+    return response.text();
+  }
+
   async function downloadFile(password) {
     var sheet = ChatRenderer.renderSheet(state.data, viewOptions({ filter: '', query: '', interactive: false, links: false }));
-    var css = await inlineCss(sheet);
-    var name = 'protected-transcript.html';
+    var css = await loadAppCss();
+    var name = 'protected-chat.html';
     var html;
     if (password) {
       html = await protectedDocument(await encryptPayload({ title: state.title, html: sheet }, password), els.hint.value.trim(), css);
     } else {
-      name = (state.title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'transcript') + '.html';
+      name = fileSlug();
       html = exportDocument(state.title + ' — Chatframe', css, sheet, "'none'");
     }
     var url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
@@ -767,30 +784,10 @@
     return btoa(binary);
   }
 
-  /* The stylesheet with its fonts embedded, so the file needs no network. */
-  async function inlineCss(content) {
-    var load = async function (url) {
-      var response = await fetch(url);
-      if (!response.ok) throw new Error('Could not load the page styles. Reload and try again.');
-      return response;
-    };
-    var css = await (await load('/app.css')).text();
-    var needsExtended = /[\u0100-\u024f\u1e00-\u1eff]/.test(content);
-    for (var i = 0; i < FONT_FILES.length; i++) {
-      var file = FONT_FILES[i][0];
-      if (FONT_FILES[i][1] && !needsExtended) continue;
-      var bytes = new Uint8Array(await (await load(file)).arrayBuffer());
-      // The minifier may drop the quotes around the URL.
-      css = css.replace(new RegExp('url\\(["\']?' + file.replace(/\./g, '\\.') + '["\']?\\)'), 'url(data:font/woff2;base64,' + bytesToBase64(bytes) + ')');
-    }
-    // Drop faces that were not embedded; the file may not reach for them.
-    return css.replace(/@font-face\s*\{[^}]*url\(["']?\/fonts\/[^}]*\}/g, '');
-  }
-
   function exportDocument(title, css, body, scriptSrc) {
     return '<!doctype html>\n<html lang="en" data-theme="' + state.theme + '">\n<head>\n' +
       '<meta charset="utf-8">\n' +
-      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src ' + scriptSrc + '; style-src \'unsafe-inline\'; font-src data:; base-uri \'none\'; form-action \'none\'">\n' +
+      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src ' + scriptSrc + '; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">\n' +
       '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
       '<meta name="robots" content="noindex,nofollow,noarchive">\n' +
       '<meta name="referrer" content="no-referrer">\n' +
@@ -800,16 +797,16 @@
   }
 
   async function protectedDocument(payload, hint, css) {
-    // Runs inside the downloaded file. The payload is base64 only.
     var script = '(' + unlockFile.toString() + ')(' + JSON.stringify(payload) + ',' + PBKDF2_ITERATIONS + ');';
     var digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(script));
     var body = '<div id="content" hidden></div>' +
       '<main class="gate" id="gate"><div class="gate-card">' +
-      '<div class="brand">' + ChatRenderer.brandMark + '<span>Chatframe</span></div>' +
+      '<div class="gate-brand">' + ChatRenderer.brandMark + '<span class="brand-word">Chatframe</span></div>' +
       '<h1>This conversation is locked</h1>' +
+      '<p class="gate-lede">Enter the password to open this saved chat.</p>' +
       '<form id="unlock-form"><label for="gate-password">Password</label>' +
       '<input class="input" id="gate-password" type="password" maxlength="200" autocomplete="current-password" required autofocus>' +
-      '<button class="btn btn-primary">Open conversation</button></form>' +
+      '<button class="btn btn-primary" type="submit">Open conversation</button></form>' +
       '<p class="gate-error" id="gate-error" role="alert"></p>' +
       (hint ? '<p class="gate-hint"><strong>Hint:</strong> ' + ChatRenderer.escape(hint) + '</p>' : '') +
       '<noscript><p class="gate-hint">Opening this file needs JavaScript.</p></noscript>' +
@@ -882,10 +879,6 @@
       syncShare();
       if (els.lockToggle.checked) els.password.focus();
     });
-    els.lockFields.addEventListener('submit', function (event) {
-      event.preventDefault();
-      runShare();
-    });
     els.lockFields.addEventListener('keydown', function (event) {
       if (event.key === 'Enter') {
         event.preventDefault();
@@ -893,23 +886,30 @@
       }
     });
     els.shareGo.addEventListener('click', runShare);
+    $('#print-btn').addEventListener('click', function () {
+      els.exportDialog.close();
+      window.print();
+    });
     $('#copy-link').addEventListener('click', function () { copyText(els.shareUrl.value, 'Link copied.', els.shareUrl); });
     $('#copy-manage').addEventListener('click', function () {
       var share = state.lastShare;
+      if (!share) return;
       copyText(location.origin + '/#delete=' + share.id + '.' + share.token, 'Delete link copied. Keep it private.');
     });
     els.nativeShare.addEventListener('click', function () {
-      navigator.share({ url: state.lastShare.url }).catch(function () { /* closed by the user */ });
+      if (!state.lastShare) return;
+      navigator.share({ url: state.lastShare.url }).catch(function () { /* dismissed */ });
     });
-    $('#delete-link').addEventListener('click', async function (event) {
-      var button = event.currentTarget;
-      if (button.textContent !== 'Really delete?') {
-        button.textContent = 'Really delete?';
-        setTimeout(function () { button.textContent = 'Delete now'; }, 4000);
-        return;
-      }
-      button.textContent = 'Delete now';
-      if (await deleteLink(state.lastShare)) syncShare();
+    els.deleteLink.addEventListener('click', function () {
+      els.deleteLink.hidden = true;
+      els.deleteConfirm.hidden = false;
+    });
+    $('#delete-cancel-btn').addEventListener('click', function () {
+      els.deleteConfirm.hidden = true;
+      els.deleteLink.hidden = false;
+    });
+    $('#delete-confirm-btn').addEventListener('click', async function () {
+      if (state.lastShare && await deleteLink(state.lastShare)) syncShare();
     });
   }
 
@@ -928,9 +928,9 @@
       if (state.data && state.view === 'import' && !state.abort) renderDoc({ fresh: true });
       else window.scrollTo({ top: 0 });
     });
-    els.newBtn.addEventListener('click', newChat);
+    els.newBtn.addEventListener('click', function () { showImport({ focus: true }); });
     els.importBack.addEventListener('click', function () { renderDoc({ fresh: true }); });
-    els.createBtn.addEventListener('click', createTranscript);
+    els.createBtn.addEventListener('click', createChat);
     $('#cancel-ai').addEventListener('click', function () { if (state.abort) state.abort.abort(); });
     els.uploadBtn.addEventListener('click', function () { els.fileInput.click(); });
     els.fileInput.addEventListener('change', function () {
@@ -941,7 +941,7 @@
     els.rawInput.addEventListener('keydown', function (event) {
       if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
         event.preventDefault();
-        createTranscript();
+        createChat();
       }
     });
     els.importMe.addEventListener('input', onRawChanged);
@@ -969,13 +969,12 @@
       if (file) readTextFile(file);
       else setRawText(event.dataTransfer.getData('text/plain'));
     });
-    // A file dropped beside the box must not navigate away from the app.
     ['dragover', 'drop'].forEach(function (name) {
       window.addEventListener(name, function (event) { event.preventDefault(); });
     });
 
     els.manageDelete.addEventListener('click', async function () {
-      if (await deleteLink(state.manage)) els.managePanel.hidden = true;
+      if (state.manage && await deleteLink(state.manage)) els.managePanel.hidden = true;
     });
     $('#manage-cancel').addEventListener('click', function () { els.managePanel.hidden = true; });
 
@@ -993,9 +992,8 @@
     bindShare();
     window.addEventListener('hashchange', readManageLink);
     window.addEventListener('pagehide', saveSessionNow);
-    // Unfiltered print output is easy to get wrong silently, so say what is hidden.
     window.addEventListener('beforeprint', function () {
-      if (state.filter || state.query) toast('Printing only the filtered lines.');
+      if (state.filter || state.query) toast('Printing only the filtered messages.');
     });
   }
 
@@ -1008,8 +1006,11 @@
     }
     if (state.view === 'import') {
       syncImport();
-    } else if (state.server.ai && !document.activeElement.closest('[contenteditable], #search')) {
-      renderDoc();
+    } else {
+      var active = document.activeElement;
+      if (state.server.ai && !(active && active.closest && active.closest('[contenteditable], #search'))) {
+        renderDoc();
+      }
     }
   }
 
@@ -1017,15 +1018,19 @@
     var ids = {
       main: 'main', docView: 'doc-view', importView: 'import-view', docActions: 'doc-actions', themeBtn: 'theme-btn',
       brandLink: 'brand-link', designBtn: 'design-btn', newBtn: 'new-btn', exportBtn: 'export-btn', importBack: 'import-back',
-      rawInput: 'raw-input', pasteWell: 'paste-well', detect: 'detect-label', charCount: 'char-count', clearRaw: 'clear-raw',
-      uploadBtn: 'upload-btn', fileInput: 'file-input', importMe: 'import-me', formatSelect: 'format-select', useAI: 'use-ai-toggle',
-      aiDesc: 'ai-desc', busy: 'busy', busyText: 'busy-text', importError: 'import-error', createBtn: 'create-btn',
-      draftNote: 'draft-note', proof: 'proof', managePanel: 'manage-panel', manageDelete: 'manage-delete',
-      designDialog: 'design-dialog', meNameInput: 'me-name-input', exportDialog: 'export-dialog', shareIntro: 'share-intro',
-      shareScope: 'share-scope', expiryField: 'expiry-field', expiry: 'expiry-select', lockRow: 'lock-row',
+      rawInput: 'raw-input', pasteWell: 'paste-well', detect: 'detect-label', pasteFormat: 'paste-format',
+      charCount: 'char-count', clearRaw: 'clear-raw', uploadBtn: 'upload-btn', fileInput: 'file-input',
+      importMe: 'import-me', formatSelect: 'format-select', useAI: 'use-ai-toggle', useAIRow: 'use-ai-row',
+      aiDesc: 'ai-desc', importNote: 'import-note', busy: 'busy', busyText: 'busy-text', importError: 'import-error',
+      createBtn: 'create-btn', createLabel: 'create-label', managePanel: 'manage-panel', manageDelete: 'manage-delete',
+      designDialog: 'design-dialog', meNameInput: 'me-name-input', exportDialog: 'export-dialog',
+      shareLinkPanel: 'share-link-panel', shareFilePanel: 'share-file-panel', shareIntro: 'share-intro',
+      shareServerNote: 'share-server-note', shareScope: 'share-scope', exportFileLabel: 'export-file-label',
+      expiryField: 'expiry-field', expiry: 'expiry-select', lockRow: 'lock-row', lockSub: 'lock-sub',
       lockToggle: 'lock-toggle', lockFields: 'lock-fields', password: 'export-password', confirm: 'export-confirm',
-      hint: 'export-hint', exportError: 'export-error', shareResult: 'share-result', shareUrl: 'share-url',
-      shareNote: 'share-result-note', openLink: 'open-link', nativeShare: 'native-share', shareGo: 'share-go', toast: 'toast'
+      hint: 'export-hint', exportError: 'export-error', exportNote: 'export-note', shareResult: 'share-result',
+      shareUrl: 'share-url', shareNote: 'share-result-note', openLink: 'open-link', nativeShare: 'native-share',
+      deleteLink: 'delete-link', deleteConfirm: 'delete-confirm', shareGo: 'share-go', toast: 'toast'
     };
     Object.keys(ids).forEach(function (name) { els[name] = document.getElementById(ids[name]); });
     $$('[data-icon]').forEach(function (el) { setIcon(el, el.getAttribute('data-icon')); });
@@ -1036,7 +1041,6 @@
       if (restoreSession()) renderDoc();
       else showImport();
     }
-    // An earlier build kept these; neither is used any more.
     writeStored('localStorage', 'chatframe.ai.v1', null);
     writeStored('sessionStorage', 'chatframe.session.v2', null);
     checkServer();

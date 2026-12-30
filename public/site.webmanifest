@@ -1,27 +1,15 @@
 {
   "name": "Chatframe",
   "short_name": "Chatframe",
-  "description": "Turn a pasted chat into a readable transcript.",
+  "description": "Turn raw chat exports into readable, shareable pages.",
   "start_url": "/",
   "scope": "/",
   "display": "browser",
-  "background_color": "#f1f3ee",
-  "theme_color": "#f1f3ee",
+  "background_color": "#f4f5f7",
+  "theme_color": "#f4f5f7",
   "icons": [
-    {
-      "src": "/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml"
-    },
-    {
-      "src": "/favicon-32.png",
-      "sizes": "32x32",
-      "type": "image/png"
-    },
-    {
-      "src": "/apple-touch-icon.png",
-      "sizes": "180x180",
-      "type": "image/png"
-    }
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/favicon-32.png", "sizes": "32x32", "type": "image/png" },
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
   ]
 }

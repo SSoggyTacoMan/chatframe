@@ -1,8 +1,8 @@
 {
   "name": "chatframe",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "private": true,
-  "description": "Turn a pasted chat into a readable record. Local parsing, optional AI, expiring password links.",
+  "description": "Paste a raw chat export and get a clean, readable chat page. Local parsing, optional AI, expiring password links.",
   "license": "MIT",
   "scripts": {
     "start": "node scripts/dev-server.js",
@@ -17,6 +17,6 @@
     "@vercel/blob": "2.4.0"
   },
   "devDependencies": {
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.0"
   }
 }

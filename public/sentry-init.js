@@ -8,7 +8,7 @@
   SentryGlobal.init({
     dsn: 'https://69fd025f75d887e61e6e246ce6d31eed@o4512544192856064.ingest.de.sentry.io/4512621609353296',
     environment: local ? 'development' : 'production',
-    release: 'chatframe@3.0.0',
+    release: 'chatframe@3.0.1',
     dataCollection: { userInfo: false },
     // Chat text must never leave through a crash report: no breadcrumbs (they
     // record clicks, typing and console output) and no URL fragments, which
