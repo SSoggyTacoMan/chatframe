@@ -1,10 +1,10 @@
 # Chatframe
 
-Paste a chat you copied from Snapchat, WhatsApp, Discord or any `Name: message` app and get a numbered, searchable transcript. Filter by person, share it with a link that expires (password optional), download one offline HTML file, or print it.
+Paste a chat you copied from Snapchat, WhatsApp, Discord or any `Name: message` export and get a clean, readable chat page with bubbles or a compact feed. Search messages, filter by person, share an expiring link (password optional), download one offline HTML file, or print it.
 
 **Live:** <https://chatframe.ssoggy.com>
 
-A transcript is rebuilt from pasted text. It can be wrong or edited, so it is not proof of what was sent. Most of this code was written with AI assistance and it has not had an independent security audit; read it before trusting it with anything sensitive.
+A chat page is rebuilt from pasted text, so it can be wrong or edited and is not proof of what was sent. Most of this code was written with AI assistance and it has not had an independent security audit; read it before trusting it with anything sensitive.
 
 ## Run locally
 
@@ -36,10 +36,10 @@ On Vercel: import the repo, connect a private Blob store, add the AI variables i
 
 ## Behaviour
 
-- Parsing runs in the browser. AI is off by default; when the visitor turns it on, the raw text goes through `POST /api/ai/parse` to the provider.
-- Share links are rendered by the server from validated fields. They expire after 30 days unless the sharer picks 1 day, 7 days or no expiry. Expired links are refused immediately and deleted on next access or by a sweep that runs when a link is created.
-- Deleting needs the delete token, kept in the tab or saved as a private "delete link".
-- Protected links are encrypted with scrypt + AES-256-GCM. Downloaded files use PBKDF2 + AES-256-GCM in the browser.
+- Parsing runs in the browser using system fonts and zero external assets. AI is off by default; when enabled, raw text goes through `POST /api/ai/parse` to the configured provider.
+- Share links are rendered by the server from validated fields. They expire after 30 days unless the sharer picks 1 day, 7 days or no expiry. Expired links are refused immediately and deleted on next access or by a sweep during link creation.
+- Deleting requires the delete token, kept in the tab or saved as a private delete link.
+- Protected links are encrypted with scrypt + AES-256-GCM. Downloaded HTML files use PBKDF2 + AES-256-GCM in the browser.
 
 ## Security
 
@@ -52,7 +52,7 @@ On Vercel: import the repo, connect a private Blob store, add the AI variables i
 ## Layout
 
 ```text
-public/        static app: index.html, app.css, app.js, parser.js, renderer.js, fonts/
+public/        static app: index.html, app.css, app.js, parser.js, renderer.js
 api/           Vercel Function entry points
 lib/app.js     routing and static files
 lib/shares.js  share links, password gate, encryption
@@ -73,4 +73,4 @@ test/          node:test suites
 
 ## License
 
-Released under the [MIT License](LICENSE). The Chatframe name, wordmark and logo are not covered by the license. Fonts are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Released under the [MIT License](LICENSE). The Chatframe name, wordmark and logo are not covered by the license. Third-party notices are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

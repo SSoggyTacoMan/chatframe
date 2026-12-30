@@ -4,51 +4,97 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Privacy — Chatframe</title>
-  <meta name="description" content="What Chatframe keeps, what it sends, and how to delete it.">
+  <meta name="description" content="What Chatframe stores, how optional AI and password-protected share links work, and how to delete links.">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://chatframe.ssoggy.com/privacy">
+  <meta name="theme-color" content="#f4f5f7">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f1f3ee">
+  <meta name="application-name" content="Chatframe">
+  <link rel="manifest" href="/site.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Chatframe">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="Privacy — Chatframe">
+  <meta property="og:description" content="What Chatframe stores, how optional AI and password-protected share links work, and how to delete links.">
+  <meta property="og:url" content="https://chatframe.ssoggy.com/privacy">
+  <meta property="og:image" content="https://chatframe.ssoggy.com/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Chatframe — turn raw chat exports into readable pages">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Privacy — Chatframe">
+  <meta name="twitter:description" content="What Chatframe stores, how optional AI and password-protected share links work, and how to delete links.">
+  <meta name="twitter:image" content="https://chatframe.ssoggy.com/og-image.png">
+  <meta name="twitter:image:alt" content="Chatframe — turn raw chat exports into readable pages">
   <script src="/theme-boot.js"></script>
   <link rel="stylesheet" href="/app.css">
 </head>
-<body>
-  <header class="topbar"><div class="topbar-inner"><a class="brand" href="/" aria-label="Chatframe home"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path class="mark-frame" d="M3 3h26v26H3z"/><path class="mark-hi" d="M7 14h18v5H7z"/><path class="mark-line" d="M8 10h11M8 16.500h15M8 23h8"/></svg><span>Chatframe</span></a><a class="btn btn-quiet" href="/">Open app</a></div></header>
-  <main class="wrap">
-    <article class="prose">
-      <h1>Privacy</h1>
-      <p>No accounts, cookies, advertising or analytics. Fonts are served from this site.</p>
+<body class="site-body">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="Chatframe home">
+        <span class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 256 256" fill="currentColor"><path d="M216,40H40A16,16,0,0,0,24,56V184a16,16,0,0,0,16,16h60.43l13.68,23.94a16,16,0,0,0,27.78,0L155.57,200H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM160,144H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Zm0-32H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Z"/></svg>
+        </span>
+        <span class="brand-word">Chatframe</span>
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-quiet" href="/">Open app</a>
+      </div>
+    </div>
+  </header>
 
+  <main class="wrap site-page">
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Chatframe</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Privacy</span>
+    </nav>
+
+    <header class="page-head">
+      <h1>Privacy</h1>
+      <p class="lede">What Chatframe keeps, what it sends, and how to delete shared links.</p>
+    </header>
+
+    <article class="prose">
       <h2>In your browser</h2>
-      <p>Pasting, previewing and reading happen on your device. The open transcript is kept in this tab’s session storage so a refresh does not lose it, and is gone when you close the tab. “New chat” lets you discard it sooner. Display settings, your display name and whether AI is switched on are kept in local storage.</p>
+      <p>Pasting and reading happen on your device. The open conversation is kept in this tab’s <code>sessionStorage</code> so a refresh does not lose it, and is cleared when you close the tab. Display settings, your display name and whether AI is enabled are stored in <code>localStorage</code>.</p>
 
       <h2>AI, only if you turn it on</h2>
-      <p>AI is off by default. When you switch it on and open a transcript, or ask for a summary, the chat text goes through this server to the AI provider configured by whoever runs it. That provider’s retention policy applies.</p>
+      <p>AI is off by default. If you switch it on and open a chat, or ask for a summary, the text goes through this server to the AI provider configured by whoever runs it. That provider’s retention policy applies.</p>
 
       <h2>Share links</h2>
-      <p>Creating a link uploads the conversation. The server rebuilds the page from structured fields and never accepts HTML from a browser. Pages are stored in a private Vercel Blob store (or a local folder when self-hosted).</p>
+      <p>Creating a link uploads the conversation. The server rebuilds the HTML from validated structured fields and stores it in a private Vercel Blob store (or a local <code>data/shares</code> folder when self-hosted).</p>
       <ul>
-        <li>Links expire after 30 days unless you choose otherwise. An expired link stops working immediately; the stored file is removed when someone next opens it or creates another link.</li>
-        <li>With a password, the page is encrypted before it is stored (scrypt and AES-256-GCM). The title is not stored in the clear; the optional hint and theme are.</li>
-        <li>Without a password, anyone who has the link can read it.</li>
-        <li>You can delete a link from the share window, or later with its delete link. Treat the delete link as private: anyone holding it can delete the share. The server keeps only a hash of it.</li>
-        <li>Share pages run no scripts, are marked not to be indexed, and link previews never quote the conversation.</li>
+        <li>Links expire after 30 days unless you choose otherwise. Expired links are refused immediately and deleted when next accessed or swept during link creation.</li>
+        <li>With a password, the rendered page is encrypted before storage (scrypt and AES-256-GCM). The title is not stored in the clear; the optional hint and theme are.</li>
+        <li>Without a password, anyone with the link can read it.</li>
+        <li>You can delete a link from the share dialog, or later with its private delete link. The server stores only a hash of that token.</li>
+        <li>Share pages run no scripts, carry <code>noindex</code> and <code>no-referrer</code>, and link previews never quote the conversation.</li>
       </ul>
 
       <h2>Passwords</h2>
-      <p>To open a protected link, the password is sent over HTTPS to the server, which decrypts the page for that one view. It is not stored or set as a cookie. For downloaded files, encryption happens in your browser and the password never leaves it. There is no recovery.</p>
+      <p>For a protected link, the password is sent over HTTPS so the server can decrypt the page for that one view. It is not stored or set as a cookie. For offline HTML files, encryption happens in your browser and the password never leaves it. There is no password recovery.</p>
 
-      <h2>Logs and error reports</h2>
-      <p>The host keeps ordinary request logs, which include share addresses and IP addresses. To limit abuse, the server holds short-lived request counts. The app sends crash reports to Sentry: the error, where in the code it happened, and browser details. Chat text, page addresses beyond the path of the app, and what you clicked or typed are removed before sending.</p>
+      <h2>Logs, cookies and error reports</h2>
+      <p>Chatframe sets no cookies, loads no external fonts, and uses no analytics or advertising scripts. The host keeps standard request logs and short-lived rate-limit counts. Browser crash reports go to Sentry with breadcrumbs, user info, query strings and URL fragments removed so chat text and delete tokens are never included.</p>
 
       <h2>Accuracy</h2>
-      <p>A transcript is reconstructed from pasted text, which anyone can edit, and the parser or AI can attribute a line wrongly. Do not treat one as proof.</p>
-      <p>Last updated: 27 December 2026.</p>
-      <a class="btn" href="/">Back to Chatframe</a>
+      <p>A chat page is rebuilt from pasted text, which anyone can edit, and parsing or AI can make mistakes. Do not treat a shared page as proof of what was sent.</p>
+      <p>Last updated: 30 December 2026.</p>
     </article>
+
+    <footer class="site-footer">
+      <span>Chatframe</span>
+      <nav aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/privacy" aria-current="page">Privacy</a>
+      </nav>
+    </footer>
   </main>
 </body>
 </html>

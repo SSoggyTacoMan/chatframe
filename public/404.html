@@ -4,23 +4,55 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Page not found — Chatframe</title>
-  <meta name="description" content="This page or share link does not exist.">
+  <meta name="description" content="The page or share link you were looking for could not be found.">
   <meta name="robots" content="noindex, follow">
+  <meta name="theme-color" content="#f4f5f7">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f1f3ee">
+  <meta name="application-name" content="Chatframe">
+  <link rel="manifest" href="/site.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Chatframe">
+  <meta property="og:title" content="Page not found — Chatframe">
+  <meta property="og:description" content="The page or share link you were looking for could not be found.">
+  <meta property="og:image" content="https://chatframe.ssoggy.com/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Chatframe — turn raw chat exports into readable pages">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Page not found — Chatframe">
+  <meta name="twitter:description" content="The page or share link you were looking for could not be found.">
+  <meta name="twitter:image" content="https://chatframe.ssoggy.com/og-image.png">
+  <meta name="twitter:image:alt" content="Chatframe — turn raw chat exports into readable pages">
   <script src="/theme-boot.js"></script>
   <link rel="stylesheet" href="/app.css">
 </head>
-<body>
-  <header class="topbar"><div class="topbar-inner"><a class="brand" href="/" aria-label="Chatframe home"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path class="mark-frame" d="M3 3h26v26H3z"/><path class="mark-hi" d="M7 14h18v5H7z"/><path class="mark-line" d="M8 10h11M8 16.500h15M8 23h8"/></svg><span>Chatframe</span></a><a class="btn btn-quiet" href="/">Open app</a></div></header>
-  <main class="wrap">
-    <div class="prose">
-      <h1>Nothing here</h1>
-      <p>The address may be incomplete, or the shared conversation was deleted or has expired.</p>
-      <a class="btn btn-primary" href="/">Open Chatframe</a>
+<body class="site-body">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="Chatframe home">
+        <span class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 256 256" fill="currentColor"><path d="M216,40H40A16,16,0,0,0,24,56V184a16,16,0,0,0,16,16h60.43l13.68,23.94a16,16,0,0,0,27.78,0L155.57,200H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM160,144H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Zm0-32H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Z"/></svg>
+        </span>
+        <span class="brand-word">Chatframe</span>
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-quiet" href="/">Open app</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap site-page">
+    <div class="notfound-page">
+      <h1>Page not found.</h1>
+      <p class="lede">The address may be wrong, or the share link may have expired or been deleted.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="/">Open Chatframe</a>
+        <a class="btn" href="/privacy">Privacy</a>
+      </div>
     </div>
   </main>
 </body>

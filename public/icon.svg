@@ -1,5 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <path fill="#fcfdfa" stroke="#15201c" stroke-width="2.5" d="M3 3h26v26H3z"/>
-  <path fill="#ffe14d" d="M7 14h18v5H7z"/>
-  <path fill="none" stroke="#15201c" stroke-width="2.2" d="M8 10h11M8 16.5h15M8 23h8"/>
+  <rect width="32" height="32" rx="7" fill="#3157d5"/>
+  <svg x="3.5" y="3.5" width="25" height="25" viewBox="0 0 256 256" fill="#f5f6f8">
+    <!-- ChatCenteredTextFill icon from Phosphor Icons (MIT), https://phosphoricons.com/ -->
+    <path d="M216,40H40A16,16,0,0,0,24,56V184a16,16,0,0,0,16,16h60.43l13.68,23.94a16,16,0,0,0,27.78,0L155.57,200H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM160,144H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Zm0-32H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Z"/>
+  </svg>
 </svg>
