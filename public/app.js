@@ -40,14 +40,16 @@
     query: '',
     server: { ai: null, shares: null },
     abort: null,
+    chat: 0,
     summarising: false,
+    sharing: '',
     shareMode: 'link',
     lastShare: null,
     manage: null
   };
 
   var els = {};
-  var sessionTimer, toastTimer, detectTimer;
+  var sessionTimer, toastTimer, detectTimer, renderTimer, searchTimer;
   var previewed = '';
 
   /* ------------------------------------------------------------
@@ -147,13 +149,24 @@
     return new Intl.NumberFormat('en-US').format(value) + ' ' + word + (value === 1 ? '' : 's');
   }
 
-  function copyText(text, done, field) {
+  /* The button itself confirms the copy. The toast is for screen readers and for eyes elsewhere. */
+  function copyText(text, done, field, button) {
     var fail = function () {
       if (field) { field.focus(); field.select(); }
       toast('Copying is blocked here. Select the text and copy it.', true);
     };
     if (!navigator.clipboard) return fail();
-    navigator.clipboard.writeText(text).then(function () { toast(done); }, fail);
+    navigator.clipboard.writeText(text).then(function () {
+      toast(done);
+      if (!button || button.classList.contains('is-done')) return;
+      var label = button.textContent;
+      button.classList.add('is-done');
+      button.textContent = 'Copied';
+      setTimeout(function () {
+        button.classList.remove('is-done');
+        button.textContent = label;
+      }, 1600);
+    }, fail);
   }
 
   async function requestJSON(url, options, failure) {
@@ -220,6 +233,31 @@
     }, 1700);
   }
 
+  /* A dialog glides to its new height instead of jumping when its contents change. */
+  function resize(card, update) {
+    if (calm.matches || !card.offsetHeight) return update();
+    var from = card.offsetHeight;
+    card.classList.add('is-resizing');
+    update();
+    var to = card.offsetHeight;
+    var done = function () { card.classList.remove('is-resizing'); };
+    if (from === to) return done();
+    card.animate({ height: [from + 'px', to + 'px'] }, { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' }).finished.then(done, done);
+  }
+
+  /* Placeholder bars, one line of text tall. */
+  function bones(widths) {
+    return widths.map(function (width) { return '<span class="bone-line"><i class="bone" style="width:' + width + '"></i></span>'; }).join('');
+  }
+
+  /* Empty bubbles: shimmering while the AI reads, still when there is nothing to show. */
+  function ghostChat() {
+    return '<div aria-hidden="true">' + [[1, 190], [0, 170, 230], [1, 110], [0, 290], [1, 220, 150], [0, 200]].map(function (row, index) {
+      return '<div class="group is-entering' + (row[0] ? ' me' : '') + '" style="--i:' + index + '"><span class="avatar"></span><div class="col">' +
+        row.slice(1).map(function (width) { return '<div class="bubble ghost" style="width:' + width + 'px"></div>'; }).join('') + '</div></div>';
+    }).join('') + '</div>';
+  }
+
   function openDoc() {
     holdStory();
     transition('open', function () {
@@ -266,7 +304,10 @@
     var scroller = $('#chat-scroll');
     var top = scroller && !fresh ? scroller.scrollTop : 0;
     els.docView.innerHTML = ChatRenderer.renderSheet(state.data, viewOptions());
+    /* Long chats skip drawing what is off screen. Short ones get messages that rise in as you scroll. */
+    $('#turns').classList.add(state.data.messages.length > 300 ? 'is-long' : 'is-live');
     $('#chat-scroll').scrollTop = top;
+    syncSummary();
     document.title = (state.title || 'Conversation') + ' — Chatframe';
     if (fresh) {
       enter($('#turns'));
@@ -278,7 +319,20 @@
   function updateChatFilter() {
     var options = viewOptions();
     var turns = $('#turns');
-    if (turns) turns.innerHTML = ChatRenderer.renderTurns(state.data, options);
+    if (turns) {
+      var next = document.createElement('template');
+      next.innerHTML = ChatRenderer.renderTurns(state.data, options);
+      var now = turns.children;
+      var later = next.content.children;
+      /* Picking a person only dims the others, so keep the same messages and let them fade. */
+      if (!state.query.trim() && !turns.hasAttribute('data-searched') && now.length === later.length) {
+        for (var i = 0; i < now.length; i++) now[i].className = later[i].className;
+      } else {
+        turns.replaceChildren(next.content);
+        $('#chat-scroll').scrollTop = 0;
+      }
+      turns.toggleAttribute('data-searched', !!state.query.trim());
+    }
     var ctx = ChatRenderer.buildContext(state.data, options);
     var note = $('#filter-note');
     if (note) {
@@ -294,6 +348,7 @@
   }
 
   function clearFilters() {
+    clearTimeout(searchTimer);
     state.filter = '';
     state.query = '';
     var search = $('#search');
@@ -330,7 +385,6 @@
         var key = person.getAttribute('data-filter');
         state.filter = state.filter === key ? '' : key;
         updateChatFilter();
-        enter($('#turns'));
       } else if (event.target.closest('[data-clear-filters]')) {
         clearFilters();
       } else if (event.target.closest('#ai-summary-btn')) {
@@ -351,7 +405,9 @@
     els.docView.addEventListener('input', function (event) {
       if (event.target.id === 'search') {
         state.query = event.target.value;
-        updateChatFilter();
+        clearTimeout(searchTimer);
+        if (state.data.messages.length > 800) searchTimer = setTimeout(updateChatFilter, 140);
+        else updateChatFilter();
         return;
       }
       var editable = event.target.closest('[data-edit]');
@@ -402,7 +458,7 @@
     els.importView.hidden = false;
     els.docActions.hidden = true;
     els.importBack.hidden = !state.data;
-    els.importMe.value = state.meName !== 'You' ? state.meName : '';
+    els.importMe.value = els.importMe.value.trim() || (state.meName !== 'You' ? state.meName : '');
     els.importError.textContent = '';
     document.title = 'Chatframe: copied chats, readable again';
     syncImport();
@@ -432,6 +488,7 @@
     els.pasteMeta.hidden = !raw || busy;
     els.charCount.textContent = raw.length > MAX_RAW_CHARS * 0.75 ? count(raw.length, 'character') + ' of 200,000' : '';
     els.createBtn.disabled = busy || !raw.trim();
+    els.createBtn.setAttribute('aria-busy', String(busy));
     els.createLabel.textContent = busy ? 'Working…' : willUseAI() ? 'Open with AI' : 'Open chat';
     els.busy.hidden = !busy;
     [els.rawInput, els.uploadBtn, els.importMe].forEach(function (el) { el.disabled = busy; });
@@ -464,12 +521,22 @@
     var changed = showing !== previewed;
     previewed = showing;
     stopStory();
-    els.beforeAfter.hidden = !total;
+    els.beforeAfter.hidden = !total || !!state.abort;
+    els.preview.classList.toggle('is-waiting', !!state.abort);
+    if (state.abort) {
+      previewed = 'empty';
+      els.previewStack.innerHTML = '<span class="avatar"></span><span class="avatar"></span>';
+      els.previewNames.textContent = 'Reading with AI';
+      els.detect.textContent = 'Working out who said what';
+      els.preview.innerHTML = ghostChat();
+      els.previewScroll.scrollTop = 0;
+      return;
+    }
     if (!total) {
       els.previewStack.innerHTML = '';
       els.previewNames.textContent = willUseAI() ? 'Ready for AI' : 'No messages found yet';
       els.detect.textContent = willUseAI() ? 'There is no preview for this one. Open it to let AI sort it out.' : 'Try choosing the app it came from.';
-      els.preview.innerHTML = '';
+      els.preview.innerHTML = ghostChat();
       return;
     }
     var meName = raw ? els.importMe.value.trim() || 'You' : 'Sam';
@@ -525,6 +592,7 @@
     story.moves = [];
     story.lines = [];
     els.rawLines.textContent = '';
+    els.preview.classList.remove('is-forming');
     setBefore(false);
   }
 
@@ -560,7 +628,7 @@
     return part;
   }
 
-  /* First the dates and names dissolve, then the words that are left fly into their bubbles. */
+  /* First the dates and names dissolve, then empty bubbles take shape and the words that are left fly into them. */
   function playAfter() {
     holdStory();
     if (calm.matches || !els.rawLines.firstChild) return stopStory();
@@ -575,6 +643,7 @@
       return { el: line.words, x: to.left - from.left, y: to.top - from.top, seen: to.top < floor };
     });
     setBefore(false);
+    els.preview.classList.add('is-forming');
 
     $$('#raw-lines .raw-junk').forEach(function (junk, index) {
       var options = { duration: 420, delay: Math.min(index, 24) * 22, easing: 'ease-out' };
@@ -592,24 +661,28 @@
 
     var arrive = { duration: 520, easing: getComputedStyle(document.documentElement).getPropertyValue('--spring') || 'ease-out' };
     $$('#preview > *').slice(0, 16).forEach(function (item, index) {
-      var delay = fly + 260 + index * 28;
+      var delay = fly - 160 + index * 34;
       var mine = item.classList.contains('me');
       (item.classList.contains('group') ? item.querySelectorAll('.bubble') : [item]).forEach(function (bubble) {
         bubble.style.transformOrigin = mine ? '100% 50%' : '0 50%';
         move(bubble, [{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'none' }], Object.assign({ delay: delay }, arrive));
+        move(bubble, [{ opacity: 1 }, { opacity: 0 }], { duration: 360, delay: delay + 620, easing: 'ease-out', pseudoElement: '::after' });
       });
       item.querySelectorAll('.avatar, .meta').forEach(function (extra) {
-        move(extra, [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'none' }], Object.assign({ delay: delay + 160 }, arrive));
+        move(extra, [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'none' }], Object.assign({ delay: delay + 420 }, arrive));
       });
     });
-    story.timer = setTimeout(stopStory, fly + 1500);
+    story.timer = setTimeout(stopStory, fly + 1700);
   }
 
   function onRawChanged() {
     els.importError.textContent = '';
     syncImport();
     clearTimeout(detectTimer);
-    detectTimer = setTimeout(updatePreview, els.rawInput.value.length > 20000 ? 400 : 120);
+    detectTimer = setTimeout(function () {
+      /* Typing a name must not restart the example. */
+      if (els.rawInput.value.trim() || previewed !== 'example') updatePreview();
+    }, els.rawInput.value.length > 20000 ? 400 : 120);
   }
 
   function setRawText(text) {
@@ -668,6 +741,7 @@
       state.abort = controller;
       tick();
       syncImport();
+      updatePreview();
       try {
         result = await requestJSON('/api/ai/parse', {
           method: 'POST',
@@ -684,6 +758,7 @@
       clearTimeout(timeout);
       state.abort = null;
       syncImport();
+      if (!result) updatePreview();
     }
 
     var data = result ? result.overview : parseLocally(raw);
@@ -700,6 +775,7 @@
   }
 
   function showChat(data, details) {
+    state.chat += 1;
     state.data = data;
     state.meKey = details.meKey;
     state.title = details.title || defaultTitle(data, state.meKey);
@@ -728,30 +804,47 @@
     return text.length > 20000 ? text.slice(0, 10000) + '\n\n[Middle omitted]\n\n' + text.slice(-10000) : text;
   }
 
+  /* While the AI writes, bars stand where the note will be. Runs after every render, so changing the theme keeps them. */
+  function syncSummary() {
+    var box = $('.summary-text');
+    var button = $('#ai-summary-btn');
+    if (!box || !button) return;
+    var writing = state.summarising;
+    if (writing || box.classList.contains('is-writing')) {
+      box.innerHTML = writing ? bones(['100%', '92%', '60%']) : '';
+      if (!writing) box.textContent = state.summary;
+    }
+    box.classList.toggle('is-writing', writing);
+    box.classList.toggle('is-empty', !writing && !state.summary);
+    box.setAttribute('contenteditable', String(!writing));
+    box.setAttribute('aria-busy', String(writing));
+    button.disabled = writing;
+    button.textContent = writing ? 'Writing…' : state.summary ? 'Rewrite with AI' : 'Write it with AI';
+  }
+
   async function summarise() {
     if (state.summarising) return;
-    var data = state.data;
-    var button = $('#ai-summary-btn');
-    var original = button.textContent;
+    var chat = state.chat;
     state.summarising = true;
-    button.disabled = true;
-    button.textContent = 'Writing…';
+    syncSummary();
+    var written = false;
     try {
       var result = await requestJSON('/api/ai/summary', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ transcript: transcriptForAI(data) })
+        body: JSON.stringify({ transcript: transcriptForAI(state.data) })
       }, 'The summary could not be written.');
-      if (state.data !== data) return;
-      state.summary = String(result.summary || '').trim();
-      saveSession();
-      if (state.view === 'doc') renderDoc();
+      if (state.chat === chat && result.summary) {
+        state.summary = String(result.summary).trim();
+        written = true;
+        saveSession();
+      }
     } catch (error) {
-      toast(error.message, true);
-      button.disabled = false;
-      button.textContent = original;
+      if (state.chat === chat) toast(error.message, true);
     } finally {
       state.summarising = false;
+      syncSummary();
+      if (written && $('.summary-text')) $('.summary-text').classList.add('is-fresh');
     }
   }
 
@@ -805,7 +898,8 @@
     els.meNameInput.addEventListener('input', function () {
       state.meName = els.meNameInput.value.trim() || 'You';
       commitSettings();
-      showSettings();
+      clearTimeout(renderTimer);
+      renderTimer = setTimeout(showSettings, 150);
     });
     els.designBtn.addEventListener('click', function () {
       syncDesign();
@@ -834,6 +928,10 @@
   }
 
   function setShareMode(mode) {
+    resize($('#export-dialog .modal-card'), function () { applyShareMode(mode); });
+  }
+
+  function applyShareMode(mode) {
     state.shareMode = mode;
     $$('[data-mode]').forEach(function (tab) {
       var active = tab.getAttribute('data-mode') === mode;
@@ -870,8 +968,15 @@
     els.exportError.textContent = '';
 
     var share = mode === 'link' ? state.lastShare : null;
-    els.shareResult.hidden = !share;
-    if (share) {
+    var making = mode === 'link' && state.sharing === 'link';
+    els.shareResult.hidden = !share && !making;
+    els.shareResult.classList.toggle('is-making', making);
+    [els.shareLinkRow, els.shareFoot, els.shareManage].forEach(function (part) { part.inert = making; });
+    els.shareTitle.textContent = making ? 'Making your link' : 'Your link is ready';
+    if (making) {
+      els.shareUrl.value = '';
+      els.shareNote.innerHTML = bones(['96%', '70%']);
+    } else if (share) {
       els.shareUrl.value = share.url;
       els.openLink.href = share.url;
       els.shareNote.textContent = (share.protected ? 'Password required. ' : 'Anyone with this link can read it. ') +
@@ -885,8 +990,9 @@
     els.exportNote.textContent = mode === 'link'
       ? 'You can delete the link at any time.'
       : '';
-    els.shareGo.disabled = unavailable;
-    els.shareGo.textContent = mode === 'link' ? (share ? 'Create new link' : 'Create link') : 'Save file';
+    els.shareGo.disabled = unavailable || !!state.sharing;
+    els.shareGo.setAttribute('aria-busy', String(!!state.sharing));
+    els.shareGo.textContent = state.sharing ? (state.sharing === 'link' ? 'Uploading…' : 'Preparing…') : mode === 'link' ? (share ? 'Create new link' : 'Create link') : 'Save file';
   }
 
   function readPassword() {
@@ -902,31 +1008,34 @@
   }
 
   async function runShare() {
+    if (state.sharing) return;
     els.exportError.textContent = '';
     var password = readPassword();
     if (password === null) return;
-    var mode = state.shareMode;
-    els.shareGo.disabled = true;
-    els.shareGo.textContent = mode === 'link' ? 'Uploading…' : 'Preparing…';
+    var work = state.shareMode === 'link' ? createLink : downloadFile;
+    state.sharing = state.shareMode;
+    var problem = '';
     try {
-      if (mode === 'link') await createLink(password);
-      else await downloadFile(password);
+      var job = work(password);
       syncShare();
+      await job;
     } catch (error) {
-      syncShare();
-      els.exportError.textContent = error.message;
+      problem = error.message;
     }
+    state.sharing = '';
+    syncShare();
+    els.exportError.textContent = problem;
   }
 
   async function createLink(password) {
-    var data = state.data;
+    var chat = state.chat;
     var result = await requestJSON('/api/shares', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         title: state.title,
         summary: state.summary,
-        data: data,
+        data: state.data,
         theme: state.theme,
         style: state.style,
         avatars: state.showAvatars,
@@ -937,7 +1046,11 @@
         expiresIn: els.expiry.value
       })
     }, 'The link could not be created.');
-    if (state.data !== data) return;
+    if (state.chat !== chat) {
+      /* Another chat was opened meanwhile. Nobody could delete this link later, so take it down now. */
+      await deleteLink({ id: result.id, token: result.manageToken });
+      return;
+    }
     state.lastShare = {
       id: result.id, token: result.manageToken, url: result.url,
       protected: result.protected, expiresAt: result.expiresAt
@@ -945,8 +1058,6 @@
     saveSessionNow();
     els.password.value = els.confirm.value = els.hint.value = '';
     els.lockToggle.checked = false;
-    els.shareResult.hidden = false;
-    els.shareResult.scrollIntoView({ block: 'nearest' });
   }
 
   async function deleteLink(share) {
@@ -1066,6 +1177,8 @@
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
       button.disabled = true;
+      button.textContent = 'Opening…';
+      button.setAttribute('aria-busy', 'true');
       error.textContent = '';
       try {
         var material = await crypto.subtle.importKey('raw', new TextEncoder().encode(input.value), 'PBKDF2', false, ['deriveKey']);
@@ -1082,6 +1195,8 @@
       } catch (failure) {
         error.textContent = 'That password is not right. Try again.';
         button.disabled = false;
+        button.textContent = 'Open conversation';
+        button.removeAttribute('aria-busy');
         input.select();
       }
     });
@@ -1127,7 +1242,7 @@
       els.exportDialog.close();
       window.print();
     });
-    $('#copy-link').addEventListener('click', function () { copyText(els.shareUrl.value, 'Link copied.', els.shareUrl); });
+    $('#copy-link').addEventListener('click', function () { copyText(els.shareUrl.value, 'Link copied.', els.shareUrl, this); });
     $('#copy-manage').addEventListener('click', function () {
       var share = state.lastShare;
       if (!share) return;
@@ -1146,7 +1261,11 @@
       els.deleteLink.hidden = false;
     });
     $('#delete-confirm-btn').addEventListener('click', async function () {
-      if (state.lastShare && await deleteLink(state.lastShare)) syncShare();
+      if (!state.lastShare || this.disabled) return;
+      this.disabled = true;
+      var gone = await deleteLink(state.lastShare);
+      this.disabled = false;
+      if (gone) syncShare();
     });
   }
 
@@ -1209,27 +1328,36 @@
       event.preventDefault();
       els.pasteWell.classList.add('is-dragging');
     });
-    els.pasteWell.addEventListener('dragleave', function () { els.pasteWell.classList.remove('is-dragging'); });
+    els.pasteWell.addEventListener('dragleave', function (event) {
+      if (!els.pasteWell.contains(event.relatedTarget)) els.pasteWell.classList.remove('is-dragging');
+    });
     els.pasteWell.addEventListener('drop', function (event) {
       event.preventDefault();
       els.pasteWell.classList.remove('is-dragging');
       if (state.abort) return;
       var file = event.dataTransfer.files[0];
       if (file) readTextFile(file);
-      else setRawText(event.dataTransfer.getData('text/plain'));
+      else if (event.dataTransfer.getData('text/plain')) setRawText(event.dataTransfer.getData('text/plain'));
     });
     ['dragover', 'drop'].forEach(function (name) {
       window.addEventListener(name, function (event) { event.preventDefault(); });
     });
 
     els.manageDelete.addEventListener('click', async function () {
-      if (state.manage && await deleteLink(state.manage)) els.managePanel.hidden = true;
+      if (!state.manage || els.manageDelete.disabled) return;
+      els.manageDelete.disabled = true;
+      var gone = await deleteLink(state.manage);
+      els.manageDelete.disabled = false;
+      if (gone) els.managePanel.hidden = true;
     });
     $('#manage-cancel').addEventListener('click', function () { els.managePanel.hidden = true; });
 
     $$('dialog').forEach(function (dialog) {
+      /* Close only when the press also started outside, so selecting text past the edge is safe. */
+      var outside = false;
+      dialog.addEventListener('pointerdown', function (event) { outside = event.target === dialog; });
       dialog.addEventListener('click', function (event) {
-        if (event.target === dialog) dialog.close();
+        if (event.target === dialog && outside) dialog.close();
       });
     });
     $$('[data-close]').forEach(function (button) {
@@ -1255,11 +1383,11 @@
     }
     if (state.view === 'import') {
       syncImport();
-    } else {
-      var active = document.activeElement;
-      if (state.server.ai && !(active && active.closest && active.closest('[contenteditable], #search'))) {
-        renderDoc();
-      }
+      if (previewed === 'empty') updatePreview();
+    } else if (state.server.ai && $('.summary') && !$('#ai-summary-btn')) {
+      /* Add just the button. Drawing the chat again would cut off its entrance and any typing. */
+      $('.summary').insertAdjacentHTML('beforeend', '<button class="btn-link" id="ai-summary-btn" type="button"></button>');
+      syncSummary();
     }
   }
 
@@ -1278,7 +1406,7 @@
       expiryField: 'expiry-field', expiry: 'expiry-select', lockRow: 'lock-row', lockSub: 'lock-sub',
       lockToggle: 'lock-toggle', lockFields: 'lock-fields', password: 'export-password', confirm: 'export-confirm',
       hint: 'export-hint', exportError: 'export-error', exportNote: 'export-note', shareResult: 'share-result',
-      shareUrl: 'share-url', shareNote: 'share-result-note', openLink: 'open-link', nativeShare: 'native-share',
+      shareUrl: 'share-url', shareNote: 'share-result-note', shareTitle: 'share-title', shareLinkRow: 'share-link-row', shareFoot: 'share-foot', shareManage: 'share-manage', openLink: 'open-link', nativeShare: 'native-share',
       deleteLink: 'delete-link', deleteConfirm: 'delete-confirm', shareGo: 'share-go', toast: 'toast'
     };
     Object.keys(ids).forEach(function (name) { els[name] = document.getElementById(ids[name]); });
@@ -1288,11 +1416,10 @@
     bindEvents();
     if (!readManageLink()) {
       if (restoreSession()) renderDoc();
-      else {
-        els.importView.classList.add('is-first');
-        showImport();
-      }
+      else showImport();
     }
+    document.documentElement.setAttribute('data-boot', 'ready');
+    $('#boot-doc').remove();
     writeStored('localStorage', 'chatframe.ai.v1', null);
     writeStored('sessionStorage', 'chatframe.session.v2', null);
     checkServer();

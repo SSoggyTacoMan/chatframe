@@ -38,6 +38,8 @@
     radial-gradient(70% 60% at 0 100%, #e9dcfb 0, transparent 100%),
     #eef1fa;
   --wall-ink: #4b5468;
+  --bone: rgba(84, 100, 150, .17);
+  --sheen: rgba(255, 255, 255, .6);
   --mark: #ffd257;
   --danger: #c9252d;
   --danger-soft: #fdecec;
@@ -70,6 +72,8 @@ html[data-theme="dark"] {
     radial-gradient(70% 60% at 0 100%, #2f2450 0, transparent 100%),
     #12151e;
   --wall-ink: #b3bbcd;
+  --bone: rgba(178, 194, 240, .15);
+  --sheen: rgba(214, 224, 255, .13);
   --danger: #ff8d8d;
   --danger-soft: #3b1f26;
   --shadow-s: 0 1px 2px rgba(0, 0, 0, .3);
@@ -103,6 +107,17 @@ mark { border-radius: 4px; background: var(--mark); color: #10131c; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip { position: absolute; left: -9999px; top: 10px; z-index: 100; padding: 10px 16px; border-radius: 12px; background: var(--accent); color: #fff; }
 .skip:focus { left: 12px; }
+
+/* Loading. Real page, with bars where values will land. theme-boot.js sets data-boot; without JavaScript neither view shows. */
+html:not([data-boot]) :is(#import-view, #boot-doc), html[data-boot="doc"] #import-view, html[data-boot="import"] #boot-doc { display: none; }
+html[data-boot="doc"] #doc-actions { display: flex !important; }
+.bone { display: inline-block; height: .72em; max-width: 100%; border-radius: 99px; vertical-align: baseline; }
+.bone-line { display: block; height: 1lh; }
+.bone, .avatar:empty, .is-making #share-url, .is-forming .bubble::after {
+  background: linear-gradient(100deg, transparent 35%, var(--sheen) 50%, transparent 65%) 160% 0 / 250% 100% no-repeat, linear-gradient(var(--bone), var(--bone));
+}
+.avatar:empty { background-color: var(--surface); }
+html[data-theme="light"] .if-dark, html[data-theme="dark"] .if-light { display: none; }
 
 /* Top bar */
 
@@ -340,6 +355,12 @@ input[type="checkbox"]:checked::before { transform: translateX(16px); }
 .group.me .bubble { background: linear-gradient(var(--accent-top), var(--accent) 64px); background-color: var(--accent); color: #fff; }
 .group.me .bubble + .bubble { border-top-right-radius: 7px; background: var(--accent); }
 .group.me .bubble:has(+ .bubble), .group.me .bubble:last-child { border-bottom-right-radius: 7px; }
+/* A bubble still waiting for its words. */
+.group .col .bubble.ghost.ghost {
+  height: 41px;
+  background: linear-gradient(100deg, transparent 35%, var(--sheen) 50%, transparent 65%) 160% 0 / 250% 100% no-repeat, linear-gradient(var(--bone), var(--bone)), var(--bubble);
+}
+.group.me .col .bubble.ghost.ghost { background-color: var(--accent-soft); }
 .bubble-text { white-space: pre-wrap; }
 .attachment { color: var(--muted); font-size: 15px; font-style: italic; }
 .reply { margin: 1px -6px 8px; padding: 8px 12px; border-radius: 14px; background: var(--soft); color: var(--muted); font-size: 15px; line-height: 1.35; white-space: pre-wrap; }
@@ -455,7 +476,11 @@ body :not(.feed) > .window .group.me .meta b, body :not(.feed) > .window .group.
 .is-before .raw-lines { animation: fade-in .3s; }
 .raw-lines span { display: inline-block; transform-origin: 0 50%; }
 .raw-junk { color: var(--muted); }
-.is-before .stack .avatar { background: var(--soft) !important; color: transparent; }
+.is-before .stack .avatar:not(:empty) { background: var(--soft) !important; color: transparent; }
+/* Each bubble starts as an empty shape and fills in when its words land. */
+.is-forming .bubble { position: relative; }
+.is-forming .bubble::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background-color: var(--bubble); }
+#preview:not(.is-waiting) .ghost { opacity: .6; }
 .preview-window:not(.is-before) .stack .avatar { animation: pop-avatar .6s var(--spring); }
 .is-before #preview { opacity: 0; }
 .segmented.before-after { position: absolute; z-index: 2; bottom: 20px; left: 50%; width: 200px; background: var(--glass); box-shadow: 0 0 0 1px var(--line), var(--shadow-m); transform: translateX(-50%); backdrop-filter: blur(14px) saturate(1.4); }
@@ -503,7 +528,8 @@ button.person:hover { background: var(--soft); }
 .person-name { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .person-count { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
 .you-picker { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
-.you-picker label { flex: none; color: var(--muted); font-size: 15px; }
+.you-picker label, .you-picker > span { flex: none; color: var(--muted); font-size: 15px; }
+.you-picker div.you-select { display: flex; align-items: center; }
 .you-picker .you-select { height: 42px; font-size: 15px; font-weight: 500; }
 
 /* Dialogs */
@@ -633,8 +659,19 @@ html[data-theme="dark"] .share-result-note { color: var(--ink); }
 @keyframes drift { to { transform: translate(5%, -4%) rotate(8deg) scale(1.08); } }
 @keyframes swap-in { from { opacity: 0; transform: rotate(-90deg) scale(.4); } }
 
+@keyframes sheen { from { background-position: 160% 0, 0 0; } to { background-position: -60% 0, 0 0; } }
+@keyframes word-in { from { opacity: 0; transform: translateY(.5em) rotate(4deg); filter: blur(6px); } }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes clear-up { from { opacity: 0; filter: blur(6px); } }
+.bone, .is-waiting .ghost, .is-waiting .avatar:empty, #boot-doc .ghost, .preview-window .stack .avatar:empty, .is-making #share-url, .is-forming .bubble::after { animation: sheen 1.5s linear infinite; }
+
 /* First load: the page settles in from top to bottom. */
-.is-first .import-side > header, .is-first .composer, .is-first .fine, .is-first .preview-window { animation: rise .8s var(--ease) both; }
+.is-first .lede, .is-first .composer, .is-first .fine, .is-first .preview-window { animation: rise .8s var(--ease) both; }
+.is-first .word { display: inline-block; transform-origin: 0 100%; animation: word-in .8s var(--ease) both; }
+.is-first .word:nth-child(2) { animation-delay: 70ms; }
+.is-first .word:nth-child(3) { animation-delay: 140ms; }
+.is-first .word:nth-child(4) { animation-delay: 210ms; }
+.is-first .lede { animation-delay: 60ms; }
 .is-first .composer { animation-delay: 80ms; }
 .is-first .fine { animation-delay: 160ms; }
 .is-first .preview-window { animation-delay: 120ms; }
@@ -645,6 +682,14 @@ html[data-theme="dark"] .share-result-note { color: var(--ink); }
 .group.is-entering.me { transform-origin: 100% 100%; }
 .group.is-entering .avatar { animation: pop-avatar .6s var(--spring) both; animation-delay: calc(var(--i, 0) * 45ms + 200ms); }
 
+/* Further down, messages rise in as they are scrolled to. Long chats skip this and draw only what is on screen. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    :where(.is-live) > :not(.is-entering) { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 90px; }
+  }
+}
+.is-long > .group { content-visibility: auto; contain-intrinsic-size: auto 84px; transition: none; }
+
 .person:hover .avatar, .group .avatar:hover, .stack .avatar:hover { animation: hop .55s var(--ease); }
 
 /* The empty preview and the password page have slowly moving wallpaper. An open chat stays still for reading. */
@@ -654,10 +699,19 @@ html[data-theme="dark"] .share-result-note { color: var(--ink); }
 .export-body .sheet > .window { animation: rise .7s var(--ease) both; }
 
 /* Things that appear in place grow open instead of jumping. */
-.lock-fields, .share-result { overflow: clip; overflow-clip-margin: 8px; transition: height .4s var(--ease), opacity .25s, margin .4s var(--ease), padding .4s var(--ease), display .4s allow-discrete; }
-.lock-fields[hidden], .share-result[hidden] { height: 0; margin-block: 0; padding-block: 0; opacity: 0; }
-@starting-style { .lock-fields, .share-result { height: 0; margin-block: 0; padding-block: 0; opacity: 0; } }
+.lock-fields, .share-result, .use-ai-row { overflow: clip; overflow-clip-margin: 8px; transition: height .4s var(--ease), opacity .25s, margin .4s var(--ease), padding .4s var(--ease), display .4s allow-discrete; }
+.lock-fields[hidden], .share-result[hidden], .use-ai-row[hidden] { height: 0; margin-block: 0; padding-block: 0; opacity: 0; }
+@starting-style { .lock-fields, .share-result, .use-ai-row { height: 0; margin-block: 0; padding-block: 0; opacity: 0; } }
 #share-link-panel, #share-file-panel, .filter-note.is-new, .manage-banner, .import-status, .delete-confirm { animation: rise .4s var(--ease); }
+.is-resizing { overflow: clip; }
+.is-resizing * { transition: none !important; }
+.is-fresh { animation: clear-up .7s var(--ease); }
+.share-result:not(.is-making) #share-url { animation: clear-up .5s var(--ease); }
+/* A busy button carries a band of light until its work is done. */
+[aria-busy="true"].btn { position: relative; overflow: hidden; }
+[aria-busy="true"].btn::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, var(--bone) 50%, transparent 70%); animation: sweep 1.2s ease-in-out infinite; }
+.btn.is-done { color: var(--accent-text); animation: bump .45s var(--spring); }
+@keyframes bump { 40% { transform: scale(1.07); } }
 .form-error:not(:empty), .gate-error:not(:empty) { animation: shake .4s ease-in-out; }
 
 .icon-btn .icon, .btn .icon { transition: transform .45s var(--spring); }
@@ -699,7 +753,7 @@ html[data-vt="theme"]::view-transition-old(root), html[data-vt="theme"]::view-tr
 
 @media (max-width: 1000px) {
   .import { grid-template-columns: minmax(0, 1fr); gap: 40px; align-items: start; max-width: 680px; padding-top: 24px; }
-  .preview-window { height: auto; max-height: 640px; }
+  .preview-window { height: min(640px, 86vh); }
   .sheet { grid-template-columns: 260px minmax(0, 1fr); gap: 28px; }
 }
 
@@ -708,7 +762,7 @@ html[data-vt="theme"]::view-transition-old(root), html[data-vt="theme"]::view-tr
   .topbar-inner { padding: 0 12px 0 18px; }
   .topbar .btn-quiet { width: 40px; padding: 0; }
   .topbar .btn-quiet span:not([data-icon]) { display: none; }
-  .topbar:has(#doc-actions:not([hidden])) .brand-word { display: none; }
+  .topbar:has(#doc-actions:not([hidden])) .brand-word, html[data-boot="doc"] .brand-word { display: none; }
   .import { padding: 18px 16px 28px; }
   .lede { margin-top: 14px; font-size: 17px; }
   .composer { margin-top: 24px; }
@@ -752,6 +806,7 @@ html[data-vt="theme"]::view-transition-old(root), html[data-vt="theme"]::view-tr
   .chat-body { max-width: none; }
   .group { break-inside: avoid; }
   .bubble { box-shadow: none; }
+  .is-long > .group { content-visibility: visible; }
   .bubble, .avatar, .chat-date span { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .is-dimmed { opacity: 1 !important; }
   .sheet-foot { margin-top: 20px; }
