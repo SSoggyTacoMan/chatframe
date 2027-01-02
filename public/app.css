@@ -444,6 +444,22 @@ body :not(.feed) > .window .group.me .meta b, body :not(.feed) > .window .group.
 .import .form-error { margin: 16px 4px 0; }
 .fine { display: flex; align-items: center; gap: 8px; margin: 16px 4px 0; color: var(--muted); font-size: 14px; }
 .preview-window { height: clamp(460px, calc(100vh - var(--bar) - 64px), 740px); }
+#preview-scroll { padding-bottom: 92px; }
+/* Messages fade out before they reach the Before / After switch. */
+#preview-scroll, .raw-lines { -webkit-mask-image: linear-gradient(#000 calc(100% - 116px), transparent calc(100% - 62px)); mask-image: linear-gradient(#000 calc(100% - 116px), transparent calc(100% - 62px)); }
+/* The copied text lies over the chat like a plain sheet of paper until it turns into bubbles. */
+.raw { position: absolute; inset: 70px 0 0; overflow: hidden; pointer-events: none; }
+.raw-paper { position: absolute; inset: 0; background: var(--surface); opacity: 0; transition: opacity .3s; }
+.is-before .raw-paper { opacity: 1; }
+.raw-lines { position: relative; height: 100%; padding: 24px 28px; color: var(--ink); font: 13px/2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.is-before .raw-lines { animation: fade-in .3s; }
+.raw-lines span { display: inline-block; transform-origin: 0 50%; }
+.raw-junk { color: var(--muted); }
+.is-before .stack .avatar { background: var(--soft) !important; color: transparent; }
+.preview-window:not(.is-before) .stack .avatar { animation: pop-avatar .6s var(--spring); }
+.is-before #preview { opacity: 0; }
+.segmented.before-after { position: absolute; z-index: 2; bottom: 20px; left: 50%; width: 200px; background: var(--glass); box-shadow: 0 0 0 1px var(--line), var(--shadow-m); transform: translateX(-50%); backdrop-filter: blur(14px) saturate(1.4); }
+.before-after button { height: 36px; }
 .preview-more { margin-top: 24px; color: var(--wall-ink); font-size: 14px; text-align: center; }
 
 /* Open chat */
@@ -518,7 +534,8 @@ dialog.modal[open]::backdrop { opacity: 1; }
 .field { margin-bottom: 20px; }
 .field > label, .gate form label { display: block; margin-bottom: 7px; font-size: 15px; font-weight: 600; }
 .hint { margin-top: 7px; color: var(--muted); font-size: 14px; }
-.segmented, .tabs { display: flex; gap: 2px; padding: 4px; border-radius: 15px; background: var(--soft); position: relative; }
+.segmented, .tabs { display: flex; gap: 2px; padding: 4px; border-radius: 15px; background: var(--soft); }
+.segmented:not(.before-after), .tabs { position: relative; }
 .segmented button, .share-tab { position: relative; flex: 1; height: 38px; padding: 0 10px; border: 0; border-radius: 11px; background: transparent; color: var(--muted); font-size: 15px; font-weight: 600; transition: background .18s, color .18s, box-shadow .18s; }
 .segmented button:hover, .share-tab:hover { color: var(--ink); }
 .segmented button[aria-pressed="true"], .share-tab[aria-selected="true"] { color: var(--ink); }

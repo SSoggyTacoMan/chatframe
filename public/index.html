@@ -157,14 +157,19 @@
         <p class="fine"><span data-icon="lock" data-icon-size="16"></span><span><span id="import-note"></span> <a href="/privacy">How privacy works</a></span></p>
       </div>
 
-      <section class="window preview-window" aria-label="Preview">
+      <section class="window preview-window" id="preview-window" aria-label="Preview">
         <div class="window-head">
           <span class="stack" id="preview-stack"></span>
           <div class="window-who"><b id="preview-names"></b><span id="detect-label" role="status"></span></div>
           <button class="btn" id="try-example" type="button">Try it</button>
         </div>
-        <div class="chat-scroll" tabindex="0" aria-label="Preview messages" role="region">
+        <div class="chat-scroll" id="preview-scroll" tabindex="0" aria-label="Preview messages" role="region">
           <div class="chat-body" id="preview"></div>
+        </div>
+        <div class="raw" aria-hidden="true"><div class="raw-paper" id="raw-paper"></div><div class="raw-lines" id="raw-lines"></div></div>
+        <div class="segmented before-after" id="before-after" role="group" aria-label="Compare with the copied text">
+          <button type="button" data-value="before" aria-pressed="false">Before</button>
+          <button type="button" data-value="after" aria-pressed="true">After</button>
         </div>
       </section>
     </div>

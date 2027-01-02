@@ -221,6 +221,7 @@
   }
 
   function openDoc() {
+    holdStory();
     transition('open', function () {
       renderDoc({ fresh: true });
       els.main.focus({ preventScroll: true });
@@ -437,6 +438,10 @@
     els.formatSelect.disabled = busy || willUseAI();
   }
 
+  function parseExample() {
+    return ChatParser.parse(EXAMPLE, { format: 'whatsapp', meName: 'Sam' });
+  }
+
   function parseLocally(raw) {
     try {
       return ChatParser.parse(raw, {
@@ -451,13 +456,15 @@
   /* Show what the paste will look like. With nothing pasted, show the example. */
   function updatePreview() {
     var raw = els.rawInput.value.slice(0, MAX_RAW_CHARS).trim();
-    var parsed = raw ? parseLocally(raw) : ChatParser.parse(EXAMPLE, { format: 'whatsapp', meName: 'Sam' });
+    var parsed = raw ? parseLocally(raw) : parseExample();
     var total = parsed && !parsed.error && parsed.stats ? parsed.stats.totalMessageCount : 0;
     els.tryExample.hidden = !!raw;
     /* Animate when the preview changes between empty, example and pasted, not on every keystroke. */
     var showing = !total ? 'empty' : raw ? 'pasted' : 'example';
     var changed = showing !== previewed;
     previewed = showing;
+    stopStory();
+    els.beforeAfter.hidden = !total;
     if (!total) {
       els.previewStack.innerHTML = '';
       els.previewNames.textContent = willUseAI() ? 'Ready for AI' : 'No messages found yet';
@@ -475,7 +482,127 @@
     els.preview.innerHTML = ChatRenderer.renderTurns(
       Object.assign({}, parsed, { messages: parsed.messages.slice(0, PREVIEW_MESSAGES) }), view
     ) + (parsed.messages.length > PREVIEW_MESSAGES ? '<p class="preview-more">Open the chat to see the rest</p>' : '');
-    if (changed) enter(els.preview);
+    story.raw = raw || EXAMPLE;
+    if (changed && !calm.matches && !document.hidden) {
+      showBefore();
+      playWhenSeen(raw ? 500 : 2000);
+    }
+  }
+
+  /* ------------------------------------------------------------
+     Before and after: the copied text turns into the chat
+     ------------------------------------------------------------ */
+
+  var story = { raw: '', lines: [], moves: [], timer: 0, watcher: null };
+
+  function holdStory() {
+    clearTimeout(story.timer);
+    if (story.watcher) story.watcher.disconnect();
+    story.watcher = null;
+  }
+
+  /* On a phone the preview starts below the fold, so wait until it has been scrolled into view. */
+  function playWhenSeen(delay) {
+    story.watcher = new IntersectionObserver(function (entries) {
+      if (!entries.some(function (entry) { return entry.isIntersecting; })) return;
+      holdStory();
+      story.timer = setTimeout(playAfter, delay);
+    }, { threshold: .35 });
+    story.watcher.observe(els.previewWindow);
+  }
+
+  function setBefore(on) {
+    els.previewWindow.classList.toggle('is-before', on);
+    $$('#before-after button').forEach(function (button) {
+      button.setAttribute('aria-pressed', String((button.getAttribute('data-value') === 'before') === on));
+    });
+  }
+
+  /* Drop any animation and show the finished chat. */
+  function stopStory() {
+    holdStory();
+    story.moves.forEach(function (move) { move.cancel(); });
+    story.moves = [];
+    story.lines = [];
+    els.rawLines.textContent = '';
+    setBefore(false);
+  }
+
+  /* Show the text as it was copied. Each bubble is matched to the line its words came from. */
+  function showBefore() {
+    stopStory();
+    els.previewScroll.scrollTop = 0;
+    var bubbles = $$('#preview .bubble').slice(0, 16);
+    var next = 0;
+    story.raw.split('\n').slice(0, 40).forEach(function (text) {
+      var line = document.createElement('div');
+      var bubble = bubbles[next];
+      var body = bubble && bubble.querySelector('.bubble-text');
+      var words = (body || bubble || line).textContent.split('\n')[0].trim();
+      var at = words ? text.lastIndexOf(words) : -1;
+      if (at === -1) {
+        line.append(rawPart('raw-junk', text || ' '));
+      } else {
+        var kept = rawPart('raw-words', words);
+        line.append(rawPart('raw-junk', text.slice(0, at)), kept, rawPart('raw-junk', text.slice(at + words.length)));
+        story.lines.push({ words: kept, target: body || bubble });
+        next += 1;
+      }
+      els.rawLines.append(line);
+    });
+    setBefore(true);
+  }
+
+  function rawPart(className, text) {
+    var part = document.createElement('span');
+    part.className = className;
+    part.textContent = text;
+    return part;
+  }
+
+  /* First the dates and names dissolve, then the words that are left fly into their bubbles. */
+  function playAfter() {
+    holdStory();
+    if (calm.matches || !els.rawLines.firstChild) return stopStory();
+    var move = function (el, frames, options) {
+      story.moves.push(el.animate(frames, Object.assign({ fill: 'both' }, options)));
+    };
+    var fly = 650;
+    var floor = els.previewWindow.getBoundingClientRect().bottom;
+    var flights = story.lines.map(function (line) {
+      var from = line.words.getBoundingClientRect();
+      var to = line.target.getBoundingClientRect();
+      return { el: line.words, x: to.left - from.left, y: to.top - from.top, seen: to.top < floor };
+    });
+    setBefore(false);
+
+    $$('#raw-lines .raw-junk').forEach(function (junk, index) {
+      var options = { duration: 420, delay: Math.min(index, 24) * 22, easing: 'ease-out' };
+      move(junk, [{ opacity: 1, filter: 'blur(0)' }, { opacity: 0, filter: 'blur(5px)' }], options);
+    });
+    flights.forEach(function (flight, index) {
+      var start = fly + (flights.length - index) * 18;
+      move(flight.el, flight.seen ? [
+        { transform: 'none', opacity: 1 },
+        { opacity: 1, offset: .5 },
+        { transform: 'translate(' + flight.x + 'px,' + flight.y + 'px) scale(1.16)', opacity: 0 }
+      ] : [{ opacity: 1 }, { opacity: 0 }], { duration: 620, delay: start, easing: 'cubic-bezier(.3, .7, .2, 1)' });
+    });
+    move(els.rawPaper, [{ opacity: 1 }, { opacity: 0 }], { duration: 600, delay: fly, easing: 'ease-in-out' });
+
+    var arrive = { duration: 520, easing: getComputedStyle(document.documentElement).getPropertyValue('--spring') || 'ease-out' };
+    $$('#preview > *').slice(0, 16).forEach(function (item, index) {
+      var delay = fly + 260 + index * 28;
+      var mine = item.classList.contains('me');
+      (item.classList.contains('group') ? item.querySelectorAll('.bubble') : [item]).forEach(function (bubble) {
+        bubble.style.transformOrigin = mine ? '100% 50%' : '0 50%';
+        move(bubble, [{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'none' }], Object.assign({ delay: delay }, arrive));
+      });
+      item.querySelectorAll('.avatar, .meta').forEach(function (extra) {
+        move(extra, [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'none' }], Object.assign({ delay: delay + 160 }, arrive));
+      });
+    });
+    story.timer = setTimeout(stopStory, fly + 1500);
   }
 
   function onRawChanged() {
@@ -513,6 +640,12 @@
     if (!names.length) return 'Conversation';
     if (others.length > 3) return 'Chat with ' + names.join(', ') + ' and others';
     return (others.length < data.participants.length ? 'Chat with ' : 'Chat between ') + names.join(others.length === 2 ? ' and ' : ', ');
+  }
+
+  /* The example passes its own data, so its name never replaces the one saved for the user. */
+  function openExample() {
+    var data = parseExample();
+    showChat(data, { meKey: inferMeKey(data, 'Sam') });
   }
 
   async function createChat() {
@@ -561,15 +694,19 @@
     }
     if (aiProblem) data.warnings = [aiProblem + ' Read without AI instead, so check the names and times.'].concat(data.warnings || []);
 
-    state.data = data;
     state.meName = meName;
-    state.meKey = inferMeKey(data, meName);
-    state.title = (result && result.title) || defaultTitle(data, state.meKey);
-    state.summary = (result && result.summary) || '';
+    saveSettings();
+    showChat(data, { meKey: inferMeKey(data, meName), title: result && result.title, summary: result && result.summary });
+  }
+
+  function showChat(data, details) {
+    state.data = data;
+    state.meKey = details.meKey;
+    state.title = details.title || defaultTitle(data, state.meKey);
+    state.summary = details.summary || '';
     state.filter = '';
     state.query = '';
     state.lastShare = null;
-    saveSettings();
     saveSession();
     els.rawInput.value = '';
     openDoc();
@@ -1037,10 +1174,12 @@
     els.importBack.addEventListener('click', openDoc);
     els.createBtn.addEventListener('click', createChat);
     $('#cancel-ai').addEventListener('click', function () { if (state.abort) state.abort.abort(); });
-    els.tryExample.addEventListener('click', function () {
-      setRawText(EXAMPLE);
-      els.importMe.value = 'Sam';
-      createChat();
+    els.tryExample.addEventListener('click', openExample);
+    els.beforeAfter.addEventListener('click', function (event) {
+      var button = event.target.closest('[data-value]');
+      if (!button) return;
+      if (button.getAttribute('data-value') === 'before') showBefore();
+      else if (els.previewWindow.classList.contains('is-before')) playAfter();
     });
     els.uploadBtn.addEventListener('click', function () { els.fileInput.click(); });
     els.fileInput.addEventListener('change', function () {
@@ -1128,7 +1267,7 @@
     var ids = {
       main: 'main', docView: 'doc-view', importView: 'import-view', docActions: 'doc-actions', themeBtn: 'theme-btn',
       brandLink: 'brand-link', designBtn: 'design-btn', newBtn: 'new-btn', exportBtn: 'export-btn', importBack: 'import-back',
-      rawInput: 'raw-input', pasteWell: 'paste-well', detect: 'detect-label', preview: 'preview', previewStack: 'preview-stack', previewNames: 'preview-names', tryExample: 'try-example', pasteMeta: 'paste-meta',
+      rawInput: 'raw-input', pasteWell: 'paste-well', detect: 'detect-label', preview: 'preview', previewWindow: 'preview-window', previewScroll: 'preview-scroll', rawLines: 'raw-lines', rawPaper: 'raw-paper', beforeAfter: 'before-after', previewStack: 'preview-stack', previewNames: 'preview-names', tryExample: 'try-example', pasteMeta: 'paste-meta',
       charCount: 'char-count', clearRaw: 'clear-raw', uploadBtn: 'upload-btn', fileInput: 'file-input',
       importMe: 'import-me', formatSelect: 'format-select', useAI: 'use-ai-toggle', useAIRow: 'use-ai-row',
       aiDesc: 'ai-desc', importNote: 'import-note', busy: 'busy', busyText: 'busy-text', importError: 'import-error',
