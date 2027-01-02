@@ -173,6 +173,7 @@ test('writes must be same-origin, JSON and bounded', async () => {
 test('only listed files are served', async () => {
   assert.equal((await call('/app.css')).status, 200);
   assert.equal((await call('/icon.svg')).headers.get('access-control-allow-origin'), '*');
+  assert.equal((await call('/fonts/figtree-latin.woff2')).headers.get('access-control-allow-origin'), '*');
   assert.equal((await call('/fonts/atkinson-latin.woff2')).status, 404);
   for (const probe of ['/..%2fpackage.json', '/%2e%2e/lib/app.js', '/.env', '/nope']) {
     assert.equal((await call(probe)).status, 404, probe);

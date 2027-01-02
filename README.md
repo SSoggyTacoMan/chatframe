@@ -1,6 +1,6 @@
 # Chatframe
 
-Paste a chat you copied from Snapchat, WhatsApp, Discord or any `Name: message` export and get a clean, readable chat page with bubbles or a compact feed. Search messages, filter by person, share an expiring link (password optional), download one offline HTML file, or print it.
+Paste a chat you copied from Snapchat, WhatsApp, Discord or any `Name: message` export and read it as chat bubbles again, or as a plain list. A live preview shows the result while you paste. Search messages, filter by person, share an expiring link (password optional), download one offline HTML file, or print it.
 
 **Live:** <https://chatframe.ssoggy.com>
 
@@ -36,7 +36,7 @@ On Vercel: import the repo, connect a private Blob store, add the AI variables i
 
 ## Behaviour
 
-- Parsing runs in the browser using system fonts and zero external assets. AI is off by default; when enabled, raw text goes through `POST /api/ai/parse` to the configured provider.
+- Parsing runs in the browser with one self-hosted font and no external assets. AI is off by default; when enabled, raw text goes through `POST /api/ai/parse` to the configured provider.
 - Share links are rendered by the server from validated fields. They expire after 30 days unless the sharer picks 1 day, 7 days or no expiry. Expired links are refused immediately and deleted on next access or by a sweep during link creation.
 - Deleting requires the delete token, kept in the tab or saved as a private delete link.
 - Protected links are encrypted with scrypt + AES-256-GCM. Downloaded HTML files use PBKDF2 + AES-256-GCM in the browser.
