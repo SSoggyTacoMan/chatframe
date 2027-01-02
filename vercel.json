@@ -90,7 +90,7 @@
       ]
     },
     {
-      "source": "/(icon.svg|og-image.png)",
+      "source": "/(icon.svg|og-image.png|fonts/.*)",
       "headers": [
         {
           "key": "Access-Control-Allow-Origin",

@@ -1,6 +1,6 @@
 # Chatframe
 
-> Chatframe turns a pasted chat export (Snapchat, WhatsApp, Discord, Slack, or "Name: message" lines) into a readable chat page with speakers, timestamps, replies and participant stats. Share it with an expiring password link, download a single offline HTML file, or print it.
+> Chatframe turns a pasted chat export (Snapchat, WhatsApp, Discord, Slack, or "Name: message" lines) into a readable chat page with speakers, timestamps and replies. Share it with an expiring password link, download a single offline HTML file, or print it.
 
 ## Pages
 

@@ -6,11 +6,25 @@
   var $$ = function (selector) { return Array.prototype.slice.call(document.querySelectorAll(selector)); };
 
   var SETTINGS_KEY = 'chatframe.settings.v1';
+  var LEFTOVERS_KEY = 'chatframe.leftovers.v1';
   var SESSION_KEY = 'chatframe.session.v3';
   var PBKDF2_ITERATIONS = 600000;
   var AI_TIMEOUT_MS = 65000;
   var AI_MAX_CHARS = 60000;
   var MAX_RAW_CHARS = 200000;
+  var PREVIEW_MESSAGES = 60;
+  var EXAMPLE = [
+    '[14/03/2026, 18:02] Sam: who has the tent',
+    '[14/03/2026, 18:03] Priya: I thought you had it??',
+    '[14/03/2026, 18:03] Priya: you took it home after the lake',
+    '[14/03/2026, 18:05] Sam: oh no',
+    '[14/03/2026, 18:05] Jonas: it\'s in my garage. it has been in my garage since August',
+    '[14/03/2026, 18:06] Sam: Jonas you legend',
+    '[14/03/2026, 18:07] Jonas: the poles are NOT in my garage',
+    '[14/03/2026, 18:09] Priya: found some under my bed, are these poles',
+    '[14/03/2026, 18:12] Sam: those are curtain rails',
+    '[14/03/2026, 18:12] Jonas: bring them anyway'
+  ].join('\n');
 
   var state = {
     view: 'import',
@@ -27,14 +41,17 @@
     query: '',
     server: { ai: null, shares: null },
     abort: null,
+    chat: 0,
     summarising: false,
+    sharing: '',
     shareMode: 'link',
     lastShare: null,
     manage: null
   };
 
   var els = {};
-  var sessionTimer, toastTimer, detectTimer;
+  var sessionTimer, toastTimer, detectTimer, renderTimer, searchTimer;
+  var previewed = '';
 
   /* ------------------------------------------------------------
      Storage
@@ -133,13 +150,24 @@
     return new Intl.NumberFormat('en-US').format(value) + ' ' + word + (value === 1 ? '' : 's');
   }
 
-  function copyText(text, done, field) {
+  /* The button itself confirms the copy. The toast is for screen readers and for eyes elsewhere. */
+  function copyText(text, done, field, button) {
     var fail = function () {
       if (field) { field.focus(); field.select(); }
       toast('Copying is blocked here. Select the text and copy it.', true);
     };
     if (!navigator.clipboard) return fail();
-    navigator.clipboard.writeText(text).then(function () { toast(done); }, fail);
+    navigator.clipboard.writeText(text).then(function () {
+      toast(done);
+      if (!button || button.classList.contains('is-done')) return;
+      var label = button.textContent;
+      button.classList.add('is-done');
+      button.textContent = 'Copied';
+      setTimeout(function () {
+        button.classList.remove('is-done');
+        button.textContent = label;
+      }, 1600);
+    }, fail);
   }
 
   async function requestJSON(url, options, failure) {
@@ -158,10 +186,91 @@
     return data;
   }
 
+  var calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  /* Animate from the current page to whatever update() leaves behind. Browsers
+     without view transitions, and people who prefer less motion, just get the update. */
+  function transition(kind, update) {
+    if (!document.startViewTransition || calm.matches || document.hidden) {
+      update();
+      return null;
+    }
+    var root = document.documentElement;
+    root.setAttribute('data-vt', kind);
+    var running = document.startViewTransition(update);
+    transition.latest = running;
+    running.ready.catch(function () { /* skipped: the update still ran */ });
+    running.finished.finally(function () {
+      if (transition.latest === running) root.removeAttribute('data-vt');
+    });
+    return running;
+  }
+
+  /* The new theme spreads out from the button that asked for it. */
+  function switchTheme(button, update) {
+    var box = button.getBoundingClientRect();
+    var x = box.left + box.width / 2;
+    var y = box.top + box.height / 2;
+    var radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    var running = transition('theme', update);
+    if (running) running.ready.then(function () {
+      document.documentElement.animate(
+        { clipPath: ['circle(0 at ' + x + 'px ' + y + 'px)', 'circle(' + radius + 'px at ' + x + 'px ' + y + 'px)'] },
+        { duration: 550, easing: 'cubic-bezier(.4, 0, .2, 1)', pseudoElement: '::view-transition-new(root)' }
+      );
+    }, function () { /* skipped */ });
+  }
+
+  /* Let the first screenful of messages arrive one by one. The rest are just there,
+     because animating thousands of messages nobody can see makes long chats stutter. */
+  function enter(container) {
+    var items = Array.prototype.slice.call(container.children, 0, 14);
+    items.forEach(function (item, index) {
+      item.style.setProperty('--i', index);
+      item.classList.add('is-entering');
+    });
+    setTimeout(function () {
+      items.forEach(function (item) { item.classList.remove('is-entering'); });
+    }, 1700);
+  }
+
+  /* A dialog glides to its new height instead of jumping when its contents change. */
+  function resize(card, update) {
+    if (calm.matches || !card.offsetHeight) return update();
+    var from = card.offsetHeight;
+    card.classList.add('is-resizing');
+    update();
+    var to = card.offsetHeight;
+    var done = function () { card.classList.remove('is-resizing'); };
+    if (from === to) return done();
+    card.animate({ height: [from + 'px', to + 'px'] }, { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' }).finished.then(done, done);
+  }
+
+  /* Placeholder bars, one line of text tall. */
+  function bones(widths) {
+    return widths.map(function (width) { return '<span class="bone-line"><i class="bone" style="width:' + width + '"></i></span>'; }).join('');
+  }
+
+  /* Empty bubbles: shimmering while the AI reads, still when there is nothing to show. */
+  function ghostChat() {
+    return '<div aria-hidden="true">' + [[1, 190], [0, 170, 230], [1, 110], [0, 290], [1, 220, 150], [0, 200]].map(function (row, index) {
+      return '<div class="group is-entering' + (row[0] ? ' me' : '') + '" style="--i:' + index + '"><span class="avatar"></span><div class="col">' +
+        row.slice(1).map(function (width) { return '<div class="bubble ghost" style="width:' + width + 'px"></div>'; }).join('') + '</div></div>';
+    }).join('') + '</div>';
+  }
+
+  function openDoc() {
+    holdStory();
+    transition('open', function () {
+      renderDoc({ fresh: true });
+      els.main.focus({ preventScroll: true });
+    });
+  }
+
   function applyTheme() {
     document.documentElement.setAttribute('data-theme', state.theme);
     var meta = $('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', state.theme === 'dark' ? '#111316' : '#f4f5f7');
+    if (meta) meta.setAttribute('content', state.theme === 'dark' ? '#0d0f15' : '#f6f7fb');
     setIcon(els.themeBtn.firstElementChild, state.theme === 'dark' ? 'sun' : 'moon');
     els.themeBtn.setAttribute('aria-label', state.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
   }
@@ -189,21 +298,50 @@
   function renderDoc(options) {
     state.view = 'doc';
     els.importView.hidden = true;
+    els.importView.classList.remove('is-first');
     els.docView.hidden = false;
     els.docActions.hidden = false;
+    var fresh = options && options.fresh;
+    var scroller = $('#chat-scroll');
+    var top = scroller && !fresh ? scroller.scrollTop : 0;
     els.docView.innerHTML = ChatRenderer.renderSheet(state.data, viewOptions());
+    /* Long chats skip drawing what is off screen. Short ones get messages that rise in as you scroll. */
+    $('#turns').classList.add(state.data.messages.length > 300 ? 'is-long' : 'is-live');
+    $('#turns').toggleAttribute('data-searched', !!state.query.trim());
+    $('#chat-scroll').scrollTop = top;
+    syncSummary();
     document.title = (state.title || 'Conversation') + ' — Chatframe';
-    if (options && options.fresh) window.scrollTo(0, 0);
+    if (fresh) {
+      enter($('#turns'));
+      window.scrollTo(0, 0);
+    }
   }
 
   /* Update only the chat body and filter notice so #search keeps focus. */
   function updateChatFilter() {
     var options = viewOptions();
     var turns = $('#turns');
-    if (turns) turns.innerHTML = ChatRenderer.renderTurns(state.data, options);
+    if (turns) {
+      var next = document.createElement('template');
+      next.innerHTML = ChatRenderer.renderTurns(state.data, options);
+      var now = turns.children;
+      var later = next.content.children;
+      /* Picking a person only dims the others, so keep the same messages and let them fade. */
+      if (!state.query.trim() && !turns.hasAttribute('data-searched') && now.length === later.length) {
+        for (var i = 0; i < now.length; i++) now[i].className = later[i].className;
+      } else {
+        turns.replaceChildren(next.content);
+        $('#chat-scroll').scrollTop = 0;
+      }
+      turns.toggleAttribute('data-searched', !!state.query.trim());
+    }
     var ctx = ChatRenderer.buildContext(state.data, options);
     var note = $('#filter-note');
-    if (note) note.outerHTML = ChatRenderer.renderFilterNote(state.data, ctx, options);
+    if (note) {
+      var wasHidden = note.hidden;
+      note.outerHTML = ChatRenderer.renderFilterNote(state.data, ctx, options);
+      $('#filter-note').classList.toggle('is-new', wasHidden);
+    }
     $$('.person[data-filter]').forEach(function (button) {
       var active = button.getAttribute('data-filter') === state.filter;
       button.classList.toggle('is-active', active);
@@ -212,6 +350,7 @@
   }
 
   function clearFilters() {
+    clearTimeout(searchTimer);
     state.filter = '';
     state.query = '';
     var search = $('#search');
@@ -259,7 +398,7 @@
       if (event.target.id === 'you-select') {
         state.meKey = event.target.value;
         saveSession();
-        renderDoc();
+        transition('style', renderDoc);
       } else if (event.target.hasAttribute('data-assign')) {
         assignContext(event.target.getAttribute('data-assign'), event.target.value);
       }
@@ -268,7 +407,9 @@
     els.docView.addEventListener('input', function (event) {
       if (event.target.id === 'search') {
         state.query = event.target.value;
-        updateChatFilter();
+        clearTimeout(searchTimer);
+        if (state.data.messages.length > 800) searchTimer = setTimeout(updateChatFilter, 140);
+        else updateChatFilter();
         return;
       }
       var editable = event.target.closest('[data-edit]');
@@ -319,11 +460,11 @@
     els.importView.hidden = false;
     els.docActions.hidden = true;
     els.importBack.hidden = !state.data;
-    els.importMe.value = state.meName !== 'You' ? state.meName : '';
+    els.importMe.value = els.importMe.value.trim() || (state.meName !== 'You' ? state.meName : '');
     els.importError.textContent = '';
-    document.title = 'Chatframe — turn chat exports into readable pages';
+    document.title = 'Chatframe: copied chats, readable again';
     syncImport();
-    updateDetect();
+    updatePreview();
     window.scrollTo(0, 0);
     if (options && options.focus) els.rawInput.focus({ preventScroll: true });
   }
@@ -337,26 +478,27 @@
     var busy = !!state.abort;
     var tooLong = state.useAI && raw.length > AI_MAX_CHARS;
     var aiReady = state.server.ai === true;
-    els.useAI.disabled = !aiReady || busy;
+    els.useAI.disabled = busy;
     els.useAI.checked = aiReady && state.useAI;
-    els.useAIRow.classList.toggle('is-disabled', !aiReady);
-    var description;
-    if (state.server.ai === null) description = 'Checking whether this server has AI…';
-    else if (!aiReady) description = 'Not available on this server. Parsing stays in your browser.';
-    else if (!state.useAI) description = 'Off. Your chat is parsed in this browser and not sent anywhere.';
-    else if (tooLong) description = 'Over the 60,000 character AI limit, so the built-in parser will be used.';
-    else description = 'On. When you open the chat, the text is sent to this server’s AI provider.';
-    els.aiDesc.textContent = description;
+    els.useAIRow.hidden = !aiReady;
+    els.aiDesc.textContent = tooLong
+      ? 'Too long for AI (60,000 characters max), so it will be read without it.'
+      : 'Sends the text to an AI provider when you open the chat.';
     els.importNote.textContent = willUseAI()
-      ? 'Pasting alone sends nothing. Clicking Restore sends the text to this server’s AI.'
-      : 'Pasting alone sends nothing. With AI off, everything stays in your browser.';
-    els.charCount.textContent = count(raw.length, 'character');
-    els.clearRaw.hidden = !raw || busy;
+      ? 'Nothing leaves your browser until you open the chat.'
+      : 'Stays in your browser until you share it.';
+    els.pasteMeta.hidden = !raw || busy;
+    els.charCount.textContent = raw.length > MAX_RAW_CHARS * 0.75 ? count(raw.length, 'character') + ' of 200,000' : '';
     els.createBtn.disabled = busy || !raw.trim();
-    els.createLabel.textContent = busy ? 'Working…' : willUseAI() ? 'Restore with AI' : 'Open chat';
+    els.createBtn.setAttribute('aria-busy', String(busy));
+    els.createLabel.textContent = busy ? 'Working…' : willUseAI() ? 'Open with AI' : 'Open chat';
     els.busy.hidden = !busy;
     [els.rawInput, els.uploadBtn, els.importMe].forEach(function (el) { el.disabled = busy; });
     els.formatSelect.disabled = busy || willUseAI();
+  }
+
+  function parseExample() {
+    return ChatParser.parse(EXAMPLE, { format: 'whatsapp', meName: 'Sam' });
   }
 
   function parseLocally(raw) {
@@ -370,32 +512,204 @@
     }
   }
 
-  function updateDetect() {
+  /* Show what the paste will look like. With nothing pasted, show the example. */
+  function updatePreview() {
     var raw = els.rawInput.value.slice(0, MAX_RAW_CHARS).trim();
-    els.detect.classList.remove('is-ok', 'is-unknown');
-    if (!raw) {
-      els.detect.textContent = 'Waiting for text';
-      els.pasteFormat.textContent = els.formatSelect.value === 'auto' ? 'Auto-detect' : els.formatSelect.options[els.formatSelect.selectedIndex].text;
+    var parsed = raw ? parseLocally(raw) : parseExample();
+    var total = parsed && !parsed.error && parsed.stats ? parsed.stats.totalMessageCount : 0;
+    els.tryExample.hidden = !!raw;
+    /* Animate when the preview changes between empty, example and pasted, not on every keystroke. */
+    var showing = !total ? 'empty' : raw ? 'pasted' : 'example';
+    var changed = showing !== previewed;
+    previewed = showing;
+    stopStory();
+    els.beforeAfter.hidden = !total || !!state.abort;
+    els.preview.classList.toggle('is-waiting', !!state.abort);
+    if (state.abort) {
+      previewed = 'empty';
+      els.previewStack.innerHTML = '<span class="avatar"></span><span class="avatar"></span>';
+      els.previewNames.textContent = 'Reading with AI';
+      els.detect.textContent = 'Working out who said what';
+      els.preview.innerHTML = ghostChat();
+      els.previewScroll.scrollTop = 0;
       return;
     }
-    var parsed = parseLocally(raw);
-    if (!parsed || parsed.error) {
-      els.detect.textContent = 'Format not recognized';
-      els.detect.classList.add('is-unknown');
-      els.pasteFormat.textContent = 'Try choosing a format below';
+    if (!total) {
+      els.previewStack.innerHTML = '';
+      els.previewNames.textContent = willUseAI() ? 'Ready for AI' : 'No messages found yet';
+      els.detect.textContent = willUseAI() ? 'There is no preview for this one. Open it to let AI sort it out.' : 'Try choosing the app it came from.';
+      els.preview.innerHTML = ghostChat();
       return;
     }
-    var label = parsed.detected.label === 'Unknown' ? 'Plain text' : parsed.detected.label;
-    els.detect.textContent = label + ' · ' + count(parsed.stats.totalMessageCount, 'message');
-    els.detect.classList.add('is-ok');
-    els.pasteFormat.textContent = count(parsed.participants.length, 'person').replace('persons', 'people');
+    var meName = raw ? els.importMe.value.trim() || 'You' : 'Sam';
+    var view = { meName: meName, meKey: inferMeKey(parsed, meName) };
+    var ctx = ChatRenderer.buildContext(parsed, view);
+    var label = parsed.detected.label === 'Unknown' ? 'Chat' : parsed.detected.label;
+    els.previewStack.innerHTML = ChatRenderer.renderStack(parsed, ctx);
+    els.previewNames.textContent = ChatRenderer.namesLabel(ctx);
+    els.detect.textContent = raw ? label + ', ' + count(total, 'message') : 'Example chat';
+    els.preview.innerHTML = ChatRenderer.renderTurns(
+      Object.assign({}, parsed, { messages: parsed.messages.slice(0, PREVIEW_MESSAGES) }), view
+    ) + (parsed.messages.length > PREVIEW_MESSAGES ? '<p class="preview-more">Open the chat to see the rest</p>' : '');
+    story.raw = raw || EXAMPLE;
+    if (changed && !calm.matches && !document.hidden) {
+      showBefore();
+      playWhenSeen(raw ? 500 : 2000);
+    }
+  }
+
+  /* ------------------------------------------------------------
+     Before and after: the copied text turns into the chat
+     ------------------------------------------------------------ */
+
+  var story = { raw: '', lines: [], moves: [], timer: 0, watcher: null };
+
+  function holdStory() {
+    clearTimeout(story.timer);
+    if (story.watcher) story.watcher.disconnect();
+    story.watcher = null;
+  }
+
+  /* On a phone the preview starts below the fold, so wait until it has been scrolled into view. */
+  function playWhenSeen(delay) {
+    story.watcher = new IntersectionObserver(function (entries) {
+      if (!entries.some(function (entry) { return entry.isIntersecting; })) return;
+      holdStory();
+      story.timer = setTimeout(playAfter, delay);
+    }, { threshold: .35 });
+    story.watcher.observe(els.previewWindow);
+  }
+
+  function setBefore(on) {
+    els.previewWindow.classList.toggle('is-before', on);
+    $$('#before-after button').forEach(function (button) {
+      button.setAttribute('aria-pressed', String((button.getAttribute('data-value') === 'before') === on));
+    });
+  }
+
+  /* Drop any animation and show the finished chat. */
+  function stopStory() {
+    holdStory();
+    story.moves.forEach(function (move) { move.cancel(); });
+    story.moves = [];
+    story.lines = [];
+    els.rawLines.textContent = '';
+    els.preview.classList.remove('is-forming');
+    setBefore(false);
+  }
+
+  /* Show the text as it was copied. Each bubble is matched to the line its words came from. */
+  function showBefore() {
+    stopStory();
+    els.previewScroll.scrollTop = 0;
+    var bubbles = $$('#preview .bubble').slice(0, 16);
+    var next = 0;
+    story.raw.split('\n').slice(0, 40).forEach(function (text) {
+      var line = document.createElement('div');
+      var bubble = bubbles[next];
+      var body = bubble && bubble.querySelector('.bubble-text');
+      var words = (body || bubble || line).textContent.split('\n')[0].trim();
+      var at = words ? text.lastIndexOf(words) : -1;
+      if (at === -1) {
+        line.append(rawPart('raw-junk', text || ' '));
+      } else {
+        var kept = rawPart('raw-words', words);
+        line.append(rawPart('raw-junk', text.slice(0, at)), kept, rawPart('raw-junk', text.slice(at + words.length)));
+        story.lines.push({ words: kept, target: body || bubble });
+        next += 1;
+      }
+      els.rawLines.append(line);
+    });
+    setBefore(true);
+  }
+
+  function rawPart(className, text) {
+    var part = document.createElement('span');
+    part.className = className;
+    part.textContent = text;
+    return part;
+  }
+
+  /* First the dates and names dissolve, then empty bubbles take shape and the words that are left fly into them. */
+  function playAfter() {
+    holdStory();
+    if (calm.matches || !els.rawLines.firstChild) return stopStory();
+    var move = function (el, frames, options) {
+      story.moves.push(el.animate(frames, Object.assign({ fill: 'both' }, options)));
+    };
+    var fly = 650;
+    var floor = els.previewWindow.getBoundingClientRect().bottom;
+    var flights = story.lines.map(function (line) {
+      var from = line.words.getBoundingClientRect();
+      var to = line.target.getBoundingClientRect();
+      return { el: line.words, x: to.left - from.left, y: to.top - from.top, seen: to.top < floor };
+    });
+    setBefore(false);
+    els.preview.classList.add('is-forming');
+
+    $$('#raw-lines .raw-junk').forEach(function (junk, index) {
+      var options = { duration: 420, delay: Math.min(index, 24) * 22, easing: 'ease-out' };
+      move(junk, [{ opacity: 1, filter: 'blur(0)' }, { opacity: 0, filter: 'blur(5px)' }], options);
+    });
+    flights.forEach(function (flight, index) {
+      var start = fly + (flights.length - index) * 18;
+      move(flight.el, flight.seen ? [
+        { transform: 'none', opacity: 1 },
+        { opacity: 1, offset: .5 },
+        { transform: 'translate(' + flight.x + 'px,' + flight.y + 'px) scale(1.16)', opacity: 0 }
+      ] : [{ opacity: 1 }, { opacity: 0 }], { duration: 620, delay: start, easing: 'cubic-bezier(.3, .7, .2, 1)' });
+    });
+    move(els.rawPaper, [{ opacity: 1 }, { opacity: 0 }], { duration: 600, delay: fly, easing: 'ease-in-out' });
+
+    var arrive = { duration: 520, easing: getComputedStyle(document.documentElement).getPropertyValue('--spring') || 'ease-out' };
+    $$('#preview > *').slice(0, 16).forEach(function (item, index) {
+      var delay = fly - 160 + index * 34;
+      var mine = item.classList.contains('me');
+      (item.classList.contains('group') ? item.querySelectorAll('.bubble') : [item]).forEach(function (bubble) {
+        bubble.style.transformOrigin = mine ? '100% 50%' : '0 50%';
+        move(bubble, [{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'none' }], Object.assign({ delay: delay }, arrive));
+        move(bubble, [{ opacity: 1 }, { opacity: 0 }], { duration: 360, delay: delay + 620, easing: 'ease-out', pseudoElement: '::after' });
+      });
+      item.querySelectorAll('.avatar, .meta').forEach(function (extra) {
+        move(extra, [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'none' }], Object.assign({ delay: delay + 420 }, arrive));
+      });
+    });
+    story.timer = setTimeout(stopStory, fly + 1700);
+  }
+
+  /* The preview leans a little towards the pointer, with a soft light under it. */
+  function bindTilt() {
+    var card = els.previewWindow;
+    if (!window.matchMedia('(hover: hover) and (min-width: 1001px)').matches) return;
+    var frame = 0;
+    card.addEventListener('pointermove', function (event) {
+      if (calm.matches || frame) return;
+      frame = requestAnimationFrame(function () {
+        frame = 0;
+        /* offset* ignores the tilt itself, so the card does not chase its own movement. */
+        var x = (event.pageX - card.offsetLeft) / card.offsetWidth;
+        var y = (event.pageY - card.offsetTop) / card.offsetHeight;
+        card.style.setProperty('--tilt-x', ((.5 - y) * 3).toFixed(2) + 'deg');
+        card.style.setProperty('--tilt-y', ((x - .5) * 4).toFixed(2) + 'deg');
+        card.style.setProperty('--light', (x * 100).toFixed(1) + '% ' + (y * 100).toFixed(1) + '%');
+      });
+    });
+    card.addEventListener('pointerleave', function () {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      card.style.removeProperty('--tilt-x');
+      card.style.removeProperty('--tilt-y');
+    });
   }
 
   function onRawChanged() {
     els.importError.textContent = '';
     syncImport();
     clearTimeout(detectTimer);
-    detectTimer = setTimeout(updateDetect, els.rawInput.value.length > 20000 ? 400 : 120);
+    detectTimer = setTimeout(function () {
+      /* Typing a name must not restart the example. */
+      if (els.rawInput.value.trim() || previewed !== 'example') updatePreview();
+    }, els.rawInput.value.length > 20000 ? 400 : 120);
   }
 
   function setRawText(text) {
@@ -428,6 +742,12 @@
     return (others.length < data.participants.length ? 'Chat with ' : 'Chat between ') + names.join(others.length === 2 ? ' and ' : ', ');
   }
 
+  /* The example passes its own data, so its name never replaces the one saved for the user. */
+  function openExample() {
+    var data = parseExample();
+    showChat(data, { meKey: inferMeKey(data, 'Sam') });
+  }
+
   async function createChat() {
     if (state.abort) return;
     var raw = els.rawInput.value.slice(0, MAX_RAW_CHARS).trim();
@@ -448,6 +768,7 @@
       state.abort = controller;
       tick();
       syncImport();
+      updatePreview();
       try {
         result = await requestJSON('/api/ai/parse', {
           method: 'POST',
@@ -464,6 +785,7 @@
       clearTimeout(timeout);
       state.abort = null;
       syncImport();
+      if (!result) updatePreview();
     }
 
     var data = result ? result.overview : parseLocally(raw);
@@ -472,21 +794,25 @@
         'No messages could be read. Choose a format manually or check that you copied the conversation itself.';
       return;
     }
-    if (aiProblem) data.warnings = [aiProblem + ' Parsed in your browser instead — double-check speakers and times.'].concat(data.warnings || []);
+    if (aiProblem) data.warnings = [aiProblem + ' Read without AI instead, so check the names and times.'].concat(data.warnings || []);
 
-    state.data = data;
     state.meName = meName;
-    state.meKey = inferMeKey(data, meName);
-    state.title = (result && result.title) || defaultTitle(data, state.meKey);
-    state.summary = (result && result.summary) || '';
+    saveSettings();
+    showChat(data, { meKey: inferMeKey(data, meName), title: result && result.title, summary: result && result.summary });
+  }
+
+  function showChat(data, details) {
+    state.chat += 1;
+    state.data = data;
+    state.meKey = details.meKey;
+    state.title = details.title || defaultTitle(data, state.meKey);
+    state.summary = details.summary || '';
     state.filter = '';
     state.query = '';
     state.lastShare = null;
-    saveSettings();
     saveSession();
     els.rawInput.value = '';
-    renderDoc({ fresh: true });
-    els.main.focus({ preventScroll: true });
+    openDoc();
   }
 
   /* ------------------------------------------------------------
@@ -505,30 +831,47 @@
     return text.length > 20000 ? text.slice(0, 10000) + '\n\n[Middle omitted]\n\n' + text.slice(-10000) : text;
   }
 
+  /* While the AI writes, bars stand where the note will be. Runs after every render, so changing the theme keeps them. */
+  function syncSummary() {
+    var box = $('.summary-text');
+    var button = $('#ai-summary-btn');
+    if (!box || !button) return;
+    var writing = state.summarising;
+    if (writing || box.classList.contains('is-writing')) {
+      box.innerHTML = writing ? bones(['100%', '92%', '60%']) : '';
+      if (!writing) box.textContent = state.summary;
+    }
+    box.classList.toggle('is-writing', writing);
+    box.classList.toggle('is-empty', !writing && !state.summary);
+    box.setAttribute('contenteditable', String(!writing));
+    box.setAttribute('aria-busy', String(writing));
+    button.disabled = writing;
+    button.textContent = writing ? 'Writing…' : state.summary ? 'Rewrite with AI' : 'Write it with AI';
+  }
+
   async function summarise() {
     if (state.summarising) return;
-    var data = state.data;
-    var button = $('#ai-summary-btn');
-    var original = button.textContent;
+    var chat = state.chat;
     state.summarising = true;
-    button.disabled = true;
-    button.textContent = 'Writing…';
+    syncSummary();
+    var written = false;
     try {
       var result = await requestJSON('/api/ai/summary', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ transcript: transcriptForAI(data) })
+        body: JSON.stringify({ transcript: transcriptForAI(state.data) })
       }, 'The summary could not be written.');
-      if (state.data !== data) return;
-      state.summary = String(result.summary || '').trim();
-      saveSession();
-      if (state.view === 'doc') renderDoc();
+      if (state.chat === chat && result.summary) {
+        state.summary = String(result.summary).trim();
+        written = true;
+        saveSession();
+      }
     } catch (error) {
-      toast(error.message, true);
-      button.disabled = false;
-      button.textContent = original;
+      if (state.chat === chat) toast(error.message, true);
     } finally {
       state.summarising = false;
+      syncSummary();
+      if (written && $('.summary-text')) $('.summary-text').classList.add('is-fresh');
     }
   }
 
@@ -551,12 +894,15 @@
     });
   }
 
+  function showSettings() {
+    applyTheme();
+    if (state.view === 'doc') renderDoc();
+  }
+
   function commitSettings() {
     saveSettings();
     saveSession();
-    applyTheme();
     syncDesign();
-    if (state.view === 'doc') renderDoc();
   }
 
   function bindDesign() {
@@ -569,13 +915,18 @@
       $('#' + id).addEventListener('click', function (event) {
         var button = event.target.closest('[data-value]');
         if (!button) return;
+        if (button.getAttribute('aria-pressed') === 'true') return;
         setters[id](button.getAttribute('data-value'));
         commitSettings();
+        if (id === 'theme-choices') switchTheme(button, showSettings);
+        else transition('style', showSettings);
       });
     });
     els.meNameInput.addEventListener('input', function () {
       state.meName = els.meNameInput.value.trim() || 'You';
       commitSettings();
+      clearTimeout(renderTimer);
+      renderTimer = setTimeout(showSettings, 150);
     });
     els.designBtn.addEventListener('click', function () {
       syncDesign();
@@ -604,6 +955,10 @@
   }
 
   function setShareMode(mode) {
+    resize($('#export-dialog .modal-card'), function () { applyShareMode(mode); });
+  }
+
+  function applyShareMode(mode) {
     state.shareMode = mode;
     $$('[data-mode]').forEach(function (tab) {
       var active = tab.getAttribute('data-mode') === mode;
@@ -628,20 +983,27 @@
     els.lockRow.hidden = unavailable;
     els.lockFields.hidden = !locked;
     els.lockSub.textContent = mode === 'link'
-      ? 'Require a password before the link opens.'
-      : 'Encrypt the file in your browser before downloading.';
+      ? 'The link asks for a password before it opens.'
+      : 'The file asks for a password before it opens.';
     els.shareIntro.textContent = locked
-      ? 'Encrypted before storage. Visitors need the password.'
+      ? 'Only people with the link and the password can open it.'
       : 'Anyone with the link can open it.';
     els.shareScope.textContent = filtered
-      ? 'Shares the full conversation (' + total + '), not just the filtered messages.'
-      : 'Includes all ' + total + ' and your overview.';
+      ? 'Includes all ' + total + ', not only the ones you are showing now.'
+      : 'Includes all ' + total + (state.summary ? ' and your note.' : '.');
     els.exportFileLabel.textContent = locked ? 'protected-chat.html' : fileSlug();
     els.exportError.textContent = '';
 
     var share = mode === 'link' ? state.lastShare : null;
-    els.shareResult.hidden = !share;
-    if (share) {
+    var making = mode === 'link' && state.sharing === 'link';
+    els.shareResult.hidden = !share && !making;
+    els.shareResult.classList.toggle('is-making', making);
+    [els.shareLinkRow, els.shareFoot, els.shareManage].forEach(function (part) { part.inert = making; });
+    els.shareTitle.textContent = making ? 'Making your link' : 'Your link is ready';
+    if (making) {
+      els.shareUrl.value = '';
+      els.shareNote.innerHTML = bones(['96%', '70%']);
+    } else if (share) {
       els.shareUrl.value = share.url;
       els.openLink.href = share.url;
       els.shareNote.textContent = (share.protected ? 'Password required. ' : 'Anyone with this link can read it. ') +
@@ -653,10 +1015,11 @@
     }
 
     els.exportNote.textContent = mode === 'link'
-      ? 'Links expire after the chosen time and can be deleted with the delete link.'
-      : 'Encrypted files use PBKDF2 + AES-256-GCM in your browser. Nothing is uploaded.';
-    els.shareGo.disabled = unavailable;
-    els.shareGo.textContent = mode === 'link' ? (share ? 'Create new link' : 'Create link') : 'Download HTML';
+      ? 'You can delete the link at any time.'
+      : '';
+    els.shareGo.disabled = unavailable || !!state.sharing;
+    els.shareGo.setAttribute('aria-busy', String(!!state.sharing));
+    els.shareGo.textContent = state.sharing ? (state.sharing === 'link' ? 'Uploading…' : 'Preparing…') : mode === 'link' ? (share ? 'Create new link' : 'Create link') : 'Save file';
   }
 
   function readPassword() {
@@ -672,31 +1035,34 @@
   }
 
   async function runShare() {
+    if (state.sharing) return;
     els.exportError.textContent = '';
     var password = readPassword();
     if (password === null) return;
-    var mode = state.shareMode;
-    els.shareGo.disabled = true;
-    els.shareGo.textContent = mode === 'link' ? 'Uploading…' : 'Preparing…';
+    var work = state.shareMode === 'link' ? createLink : downloadFile;
+    state.sharing = state.shareMode;
+    var problem = '';
     try {
-      if (mode === 'link') await createLink(password);
-      else await downloadFile(password);
+      var job = work(password);
       syncShare();
+      await job;
     } catch (error) {
-      syncShare();
-      els.exportError.textContent = error.message;
+      problem = error.message;
     }
+    state.sharing = '';
+    syncShare();
+    els.exportError.textContent = problem;
   }
 
   async function createLink(password) {
-    var data = state.data;
+    var chat = state.chat;
     var result = await requestJSON('/api/shares', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         title: state.title,
         summary: state.summary,
-        data: data,
+        data: state.data,
         theme: state.theme,
         style: state.style,
         avatars: state.showAvatars,
@@ -707,7 +1073,14 @@
         expiresIn: els.expiry.value
       })
     }, 'The link could not be created.');
-    if (state.data !== data) return;
+    if (state.chat !== chat) {
+      /* Another chat was opened meanwhile. Nobody could delete this link later, so take it down now. */
+      keepLeftovers(leftovers().concat({ id: result.id, token: result.manageToken }));
+      var gone = await removeLeftovers();
+      toast(gone ? 'The link for your previous chat was deleted.'
+        : 'The link for your previous chat could not be deleted yet. Chatframe will try again.', !gone);
+      return;
+    }
     state.lastShare = {
       id: result.id, token: result.manageToken, url: result.url,
       protected: result.protected, expiresAt: result.expiresAt
@@ -715,8 +1088,36 @@
     saveSessionNow();
     els.password.value = els.confirm.value = els.hint.value = '';
     els.lockToggle.checked = false;
-    els.shareResult.hidden = false;
-    els.shareResult.scrollIntoView({ block: 'nearest' });
+  }
+
+  /* Links waiting to be deleted. Saved before each attempt, so a failed request or a
+     closed tab never loses the only token that can delete them. */
+  var unsaved = [];
+
+  function leftovers() {
+    return readJSON('localStorage', LEFTOVERS_KEY) || unsaved;
+  }
+
+  function keepLeftovers(links) {
+    unsaved = links;
+    writeStored('localStorage', LEFTOVERS_KEY, links.length ? links : null);
+  }
+
+  async function removeLeftovers() {
+    var links = leftovers();
+    for (var i = 0; i < links.length; i++) {
+      var id = links[i].id;
+      try {
+        await requestJSON('/api/shares?id=' + encodeURIComponent(id), {
+          method: 'DELETE',
+          headers: { 'x-share-token': links[i].token }
+        }, 'The link could not be deleted.');
+      } catch (error) {
+        if (error.status !== 404) continue;
+      }
+      keepLeftovers(leftovers().filter(function (link) { return link.id !== id; }));
+    }
+    return !leftovers().length;
   }
 
   async function deleteLink(share) {
@@ -754,7 +1155,14 @@
   async function loadAppCss() {
     var response = await fetch('/app.css');
     if (!response.ok) throw new Error('Could not load the page styles. Reload and try again.');
-    return response.text();
+    var css = await response.text();
+    // Offline files cannot reach the server, so carry the fonts inside.
+    var urls = css.match(/\/fonts\/[a-z-]+\.woff2/g) || [];
+    for (var i = 0; i < urls.length; i++) {
+      var font = await fetch(urls[i]);
+      if (font.ok) css = css.replace(urls[i], 'data:font/woff2;base64,' + bytesToBase64(new Uint8Array(await font.arrayBuffer())));
+    }
+    return css;
   }
 
   async function downloadFile(password) {
@@ -775,7 +1183,7 @@
     anchor.click();
     setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
     els.exportDialog.close();
-    toast('Downloaded ' + name);
+    toast('Saved ' + name);
   }
 
   function bytesToBase64(bytes) {
@@ -787,7 +1195,7 @@
   function exportDocument(title, css, body, scriptSrc) {
     return '<!doctype html>\n<html lang="en" data-theme="' + state.theme + '">\n<head>\n' +
       '<meta charset="utf-8">\n' +
-      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src ' + scriptSrc + '; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">\n' +
+      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src ' + scriptSrc + '; style-src \'unsafe-inline\'; font-src data:; base-uri \'none\'; form-action \'none\'">\n' +
       '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
       '<meta name="robots" content="noindex,nofollow,noarchive">\n' +
       '<meta name="referrer" content="no-referrer">\n' +
@@ -829,6 +1237,8 @@
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
       button.disabled = true;
+      button.textContent = 'Opening…';
+      button.setAttribute('aria-busy', 'true');
       error.textContent = '';
       try {
         var material = await crypto.subtle.importKey('raw', new TextEncoder().encode(input.value), 'PBKDF2', false, ['deriveKey']);
@@ -845,6 +1255,8 @@
       } catch (failure) {
         error.textContent = 'That password is not right. Try again.';
         button.disabled = false;
+        button.textContent = 'Open conversation';
+        button.removeAttribute('aria-busy');
         input.select();
       }
     });
@@ -890,7 +1302,7 @@
       els.exportDialog.close();
       window.print();
     });
-    $('#copy-link').addEventListener('click', function () { copyText(els.shareUrl.value, 'Link copied.', els.shareUrl); });
+    $('#copy-link').addEventListener('click', function () { copyText(els.shareUrl.value, 'Link copied.', els.shareUrl, this); });
     $('#copy-manage').addEventListener('click', function () {
       var share = state.lastShare;
       if (!share) return;
@@ -909,7 +1321,11 @@
       els.deleteLink.hidden = false;
     });
     $('#delete-confirm-btn').addEventListener('click', async function () {
-      if (state.lastShare && await deleteLink(state.lastShare)) syncShare();
+      if (!state.lastShare || this.disabled) return;
+      this.disabled = true;
+      var gone = await deleteLink(state.lastShare);
+      this.disabled = false;
+      if (gone) syncShare();
     });
   }
 
@@ -921,23 +1337,43 @@
     els.themeBtn.addEventListener('click', function () {
       state.theme = state.theme === 'dark' ? 'light' : 'dark';
       saveSettings();
-      applyTheme();
+      switchTheme(els.themeBtn, function () {
+        applyTheme();
+        els.themeBtn.classList.add('is-swapped');
+      });
     });
     els.brandLink.addEventListener('click', function (event) {
       event.preventDefault();
-      if (state.data && state.view === 'import' && !state.abort) renderDoc({ fresh: true });
+      if (state.data && state.view === 'import' && !state.abort) openDoc();
       else window.scrollTo({ top: 0 });
     });
-    els.newBtn.addEventListener('click', function () { showImport({ focus: true }); });
-    els.importBack.addEventListener('click', function () { renderDoc({ fresh: true }); });
+    els.newBtn.addEventListener('click', function () {
+      transition('open', function () { showImport({ focus: true }); });
+    });
+    els.importBack.addEventListener('click', openDoc);
     els.createBtn.addEventListener('click', createChat);
     $('#cancel-ai').addEventListener('click', function () { if (state.abort) state.abort.abort(); });
+    els.tryExample.addEventListener('click', openExample);
+    els.beforeAfter.addEventListener('click', function (event) {
+      var button = event.target.closest('[data-value]');
+      if (!button) return;
+      if (button.getAttribute('data-value') === 'before') showBefore();
+      else if (els.previewWindow.classList.contains('is-before')) playAfter();
+    });
     els.uploadBtn.addEventListener('click', function () { els.fileInput.click(); });
     els.fileInput.addEventListener('change', function () {
       readTextFile(els.fileInput.files[0]);
       els.fileInput.value = '';
     });
     els.rawInput.addEventListener('input', onRawChanged);
+    /* Browsers insert a long paste line by line, which can freeze the page. Put big ones in at once. */
+    els.rawInput.addEventListener('paste', function (event) {
+      var text = event.clipboardData ? event.clipboardData.getData('text/plain') : '';
+      if (text.length < 20000) return;
+      event.preventDefault();
+      var box = els.rawInput;
+      setRawText(box.value.slice(0, box.selectionStart) + text.replace(/\r\n?/g, '\n') + box.value.slice(box.selectionEnd));
+    });
     els.rawInput.addEventListener('keydown', function (event) {
       if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
         event.preventDefault();
@@ -960,33 +1396,43 @@
       event.preventDefault();
       els.pasteWell.classList.add('is-dragging');
     });
-    els.pasteWell.addEventListener('dragleave', function () { els.pasteWell.classList.remove('is-dragging'); });
+    els.pasteWell.addEventListener('dragleave', function (event) {
+      if (!els.pasteWell.contains(event.relatedTarget)) els.pasteWell.classList.remove('is-dragging');
+    });
     els.pasteWell.addEventListener('drop', function (event) {
       event.preventDefault();
       els.pasteWell.classList.remove('is-dragging');
       if (state.abort) return;
       var file = event.dataTransfer.files[0];
       if (file) readTextFile(file);
-      else setRawText(event.dataTransfer.getData('text/plain'));
+      else if (event.dataTransfer.getData('text/plain')) setRawText(event.dataTransfer.getData('text/plain'));
     });
     ['dragover', 'drop'].forEach(function (name) {
       window.addEventListener(name, function (event) { event.preventDefault(); });
     });
 
     els.manageDelete.addEventListener('click', async function () {
-      if (state.manage && await deleteLink(state.manage)) els.managePanel.hidden = true;
+      if (!state.manage || els.manageDelete.disabled) return;
+      els.manageDelete.disabled = true;
+      var gone = await deleteLink(state.manage);
+      els.manageDelete.disabled = false;
+      if (gone) els.managePanel.hidden = true;
     });
     $('#manage-cancel').addEventListener('click', function () { els.managePanel.hidden = true; });
 
     $$('dialog').forEach(function (dialog) {
+      /* Close only when the press also started outside, so selecting text past the edge is safe. */
+      var outside = false;
+      dialog.addEventListener('pointerdown', function (event) { outside = event.target === dialog; });
       dialog.addEventListener('click', function (event) {
-        if (event.target === dialog) dialog.close();
+        if (event.target === dialog && outside) dialog.close();
       });
     });
     $$('[data-close]').forEach(function (button) {
       button.addEventListener('click', function () { document.getElementById(button.getAttribute('data-close')).close(); });
     });
 
+    bindTilt();
     bindDocEvents();
     bindDesign();
     bindShare();
@@ -1006,11 +1452,11 @@
     }
     if (state.view === 'import') {
       syncImport();
-    } else {
-      var active = document.activeElement;
-      if (state.server.ai && !(active && active.closest && active.closest('[contenteditable], #search'))) {
-        renderDoc();
-      }
+      if (previewed === 'empty') updatePreview();
+    } else if (state.server.ai && $('.summary') && !$('#ai-summary-btn')) {
+      /* Add just the button. Drawing the chat again would cut off its entrance and any typing. */
+      $('.summary').insertAdjacentHTML('beforeend', '<button class="btn-link" id="ai-summary-btn" type="button"></button>');
+      syncSummary();
     }
   }
 
@@ -1018,7 +1464,7 @@
     var ids = {
       main: 'main', docView: 'doc-view', importView: 'import-view', docActions: 'doc-actions', themeBtn: 'theme-btn',
       brandLink: 'brand-link', designBtn: 'design-btn', newBtn: 'new-btn', exportBtn: 'export-btn', importBack: 'import-back',
-      rawInput: 'raw-input', pasteWell: 'paste-well', detect: 'detect-label', pasteFormat: 'paste-format',
+      rawInput: 'raw-input', pasteWell: 'paste-well', detect: 'detect-label', preview: 'preview', previewWindow: 'preview-window', previewScroll: 'preview-scroll', rawLines: 'raw-lines', rawPaper: 'raw-paper', beforeAfter: 'before-after', previewStack: 'preview-stack', previewNames: 'preview-names', tryExample: 'try-example', pasteMeta: 'paste-meta',
       charCount: 'char-count', clearRaw: 'clear-raw', uploadBtn: 'upload-btn', fileInput: 'file-input',
       importMe: 'import-me', formatSelect: 'format-select', useAI: 'use-ai-toggle', useAIRow: 'use-ai-row',
       aiDesc: 'ai-desc', importNote: 'import-note', busy: 'busy', busyText: 'busy-text', importError: 'import-error',
@@ -1029,7 +1475,7 @@
       expiryField: 'expiry-field', expiry: 'expiry-select', lockRow: 'lock-row', lockSub: 'lock-sub',
       lockToggle: 'lock-toggle', lockFields: 'lock-fields', password: 'export-password', confirm: 'export-confirm',
       hint: 'export-hint', exportError: 'export-error', exportNote: 'export-note', shareResult: 'share-result',
-      shareUrl: 'share-url', shareNote: 'share-result-note', openLink: 'open-link', nativeShare: 'native-share',
+      shareUrl: 'share-url', shareNote: 'share-result-note', shareTitle: 'share-title', shareLinkRow: 'share-link-row', shareFoot: 'share-foot', shareManage: 'share-manage', openLink: 'open-link', nativeShare: 'native-share',
       deleteLink: 'delete-link', deleteConfirm: 'delete-confirm', shareGo: 'share-go', toast: 'toast'
     };
     Object.keys(ids).forEach(function (name) { els[name] = document.getElementById(ids[name]); });
@@ -1041,9 +1487,13 @@
       if (restoreSession()) renderDoc();
       else showImport();
     }
+    document.documentElement.setAttribute('data-boot', 'ready');
+    $('#boot-doc').remove();
     writeStored('localStorage', 'chatframe.ai.v1', null);
     writeStored('sessionStorage', 'chatframe.session.v2', null);
     checkServer();
+    removeLeftovers();
+    window.addEventListener('online', removeLeftovers);
   }
 
   init();

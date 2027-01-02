@@ -4,22 +4,20 @@
 (function (global) {
   'use strict';
 
-  var PALETTE = ['#2c50c6', '#a84a2a', '#8c355d', '#246b5c', '#5b459e', '#7d5e19', '#2e5d7d'];
+  /* Profile pictures: a plain colour and the first letter, like a Google account without a photo. */
+  var PALETTE = ['#0288d1', '#ef6c00', '#7b1fa2', '#00897b', '#c2185b', '#5c6bc0', '#558b2f', '#d84315', '#5d4037', '#546e7a'];
 
   var ICONS = {
-    'arrow-up-right': '<path d="M7 17 17 7M8 7h9v9"/>',
     'arrow-left': '<path d="M19 12H5M11 18l-6-6 6-6"/>',
-    check: '<path d="m5 12 4.5 4.5L19 7"/>',
-    alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>',
-    lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
-    link: '<path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1-1"/>',
-    share: '<path d="M14 4h6v6M20 4l-8.5 8.5"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
+    close: '<path d="M6 6l12 12M18 6 6 18"/>',
+    lock: '<rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
     upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 20h14"/>',
+    alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>',
+    share: '<path d="M14 4h6v6M20 4l-8.5 8.5"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
     moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>',
-    printer: '<path d="M6 9V4h12v5"/><rect x="4" y="9" width="16" height="7" rx="2"/><path d="M8 16h8v4H8z"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'
   };
 
@@ -58,7 +56,7 @@
   function icon(name, size) {
     var body = ICONS[name] || ICONS.alert;
     var s = size || 16;
-    return '<svg class="icon" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
+    return '<svg class="icon" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
   }
 
   function n(value) {
@@ -70,11 +68,9 @@
     return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
   }
 
-  function initialsFor(name) {
-    var clean = String(name || '').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
-    if (!clean) return '?';
-    var parts = clean.split(/\s+/).filter(Boolean);
-    return parts.slice(0, 2).map(function (part) { return Array.from(part)[0]; }).join('').toUpperCase();
+  function letterFor(name) {
+    var match = /[\p{L}\p{N}]/u.exec(String(name || ''));
+    return match ? match[0].toUpperCase() : '?';
   }
 
   function messageWord(count) {
@@ -109,10 +105,6 @@
       byKey: byKey,
       participants: participants,
       meKey: meKey,
-      colorFor: function (key) {
-        var entry = byKey.get(key);
-        return entry ? entry.color : '#676e78';
-      },
       nameFor: function (key) {
         var entry = byKey.get(key);
         if (!entry) return 'Unknown';
@@ -123,9 +115,11 @@
     };
   }
 
-  function avatar(name, color, extraClass) {
-    return '<span class="avatar' + (extraClass ? ' ' + extraClass : '') + '" style="--p:' + color + '" aria-hidden="true">' +
-      esc(initialsFor(name)) + '</span>';
+  function avatar(key, ctx) {
+    var entry = ctx.byKey.get(key);
+    if (!entry) return '<span class="avatar context-avatar" aria-hidden="true">?</span>';
+    return '<span class="avatar" style="--p:' + entry.color + '" aria-hidden="true">' +
+      esc(letterFor(ctx.nameFor(key))) + '</span>';
   }
 
   function matches(message, query) {
@@ -194,16 +188,15 @@
   }
 
   function renderQuote(quote, ctx, query) {
-    var color = ctx.colorFor(quote.senderKey);
     var resolved = ctx.nameFor(quote.senderKey);
     var name = resolved === 'Unknown' && quote.sender ? quote.sender : resolved;
-    return '<div class="reply" style="--q:' + color + '" title="' + esc(quote.text) + '">' +
+    return '<div class="reply" title="' + esc(quote.text) + '">' +
       '<b>' + esc(name) + '</b>' + marked(quote.text, query) +
     '</div>';
   }
 
-  function renderBubble(message, ctx, query, posClass) {
-    var html = '<div class="bubble' + (posClass ? ' ' + posClass : '') + '">';
+  function renderBubble(message, ctx, query) {
+    var html = '<div class="bubble">';
     (message.quotes || []).forEach(function (quote) {
       html += renderQuote(quote, ctx, query);
     });
@@ -211,31 +204,22 @@
       html += '<div class="link-card"><b>' + marked(message.preview.title, query) + '</b><span>' + esc(message.preview.domain) + '</span></div>';
     }
     if (message.text) html += '<div class="bubble-text">' + marked(message.text, query) + '</div>';
-    if (message.attachment) html += '<div class="attachment">Attachment not included in the copy</div>';
+    if (message.attachment) html += '<div class="attachment">Attachment missing from the copy</div>';
     html += '</div>';
     return html;
-  }
-
-  function bubblePos(index, total) {
-    if (total <= 1) return '';
-    if (index === 0) return 'b-first';
-    if (index === total - 1) return 'b-last';
-    return 'b-mid';
   }
 
   function renderGroup(group, ctx, view, query) {
     var first = group.messages[0];
     var name = ctx.nameFor(group.senderKey);
     var isMe = ctx.isMe(group.senderKey);
-    var color = ctx.colorFor(group.senderKey);
     var dim = !!group.dimmed;
-    var total = group.messages.length;
-    var bubbles = group.messages.map(function (message, index) {
-      return renderBubble(message, ctx, query, bubblePos(index, total));
+    var bubbles = group.messages.map(function (message) {
+      return renderBubble(message, ctx, query);
     }).join('');
     var showYou = isMe && name !== 'You';
-    return '<div class="group' + (isMe ? ' me' : '') + (dim ? ' is-dimmed' : '') + '" style="--p:' + color + '">' +
-      avatar(name, color) +
+    return '<div class="group' + (isMe ? ' me' : '') + (dim ? ' is-dimmed' : '') + '">' +
+      avatar(group.senderKey, ctx) +
       '<div class="col">' +
         '<div class="meta"><b>' + esc(name) + '</b>' +
           (showYou ? '<span class="you">(you)</span>' : '') +
@@ -257,30 +241,29 @@
     } else {
       text = '<strong>' + esc(actor) + '</strong> ' + marked(message.actionText || '', query);
     }
-    return '<div class="system' + (filtered ? ' is-dimmed' : '') + '"><span>' + text + '</span></div>';
+    return '<div class="system' + (filtered ? ' is-dimmed' : '') + '">' + text + '</div>';
   }
 
   function renderContextGroup(group, ctx, view, query) {
-    var bubbles = group.messages.map(function (message, index) {
+    var bubbles = group.messages.map(function (message) {
       if (!message.text) return '';
-      var pos = bubblePos(index, group.messages.length);
-      return '<div class="bubble context-bubble' + (pos ? ' ' + pos : '') + '">' + marked(message.text, query) + '</div>';
+      return '<div class="bubble context-bubble">' + marked(message.text, query) + '</div>';
     }).join('');
     var picker = '';
     if (view.interactive && ctx.participants.length) {
       var ids = group.messages.map(function (message) { return message.id; }).filter(Boolean).join(',');
-      var options = '<option value="">Who said this?</option>' + ctx.participants.map(function (participant) {
+      var options = '<option value="">Choose someone</option>' + ctx.participants.map(function (participant) {
         return '<option value="' + esc(participant.key) + '">' + esc(ctx.nameFor(participant.key)) + '</option>';
       }).join('');
-      picker = '<div class="context-assign"><label>Attribute to</label>' +
-        '<select class="you-select context-select" data-assign="' + esc(ids) + '" aria-label="Attribute these messages to a participant">' +
+      picker = '<div class="context-assign"><span>Sent by</span>' +
+        '<select class="you-select context-select" data-assign="' + esc(ids) + '" aria-label="Who sent these messages">' +
           options +
         '</select></div>';
     }
     return '<div class="group context-group' + (group.dimmed ? ' is-dimmed' : '') + '">' +
       '<span class="avatar context-avatar" aria-hidden="true">?</span>' +
       '<div class="col">' +
-        '<div class="meta"><b>Earlier messages</b><span class="you">no speaker label</span></div>' +
+        '<div class="meta"><b>Unknown sender</b></div>' +
         bubbles +
         picker +
       '</div>' +
@@ -295,7 +278,7 @@
     if (!groups.length) {
       var filtered = !!(view.filter || query);
       return '<div class="chat-empty">' +
-        '<p>' + (filtered ? 'No messages match your search.' : 'No messages in this conversation.') + '</p>' +
+        '<p>' + (filtered ? 'Nothing matches that.' : 'No messages in this conversation.') + '</p>' +
         (filtered && view.interactive ? '<button class="btn-link" type="button" data-clear-filters>Clear filters</button>' : '') +
       '</div>';
     }
@@ -318,25 +301,19 @@
   }
 
   function renderPeople(data, ctx, view) {
-    var total = (data.stats && data.stats.messageCount) || 0;
     return ctx.participants.map(function (participant) {
       var name = ctx.nameFor(participant.key);
-      var color = ctx.colorFor(participant.key);
       var isMe = ctx.isMe(participant.key);
       var count = participant.count || 0;
-      var pct = total ? Math.round((count / total) * 100) : 0;
       var active = view.filter === participant.key;
       var tag = view.interactive ? 'button' : 'div';
       var attrs = view.interactive
         ? ' type="button" data-filter="' + esc(participant.key) + '" aria-pressed="' + (active ? 'true' : 'false') + '" title="Show ' + esc(name) + ' only"'
         : '';
-      return '<' + tag + ' class="person' + (active ? ' is-active' : '') + '" style="--p:' + color + '"' + attrs + '>' +
-          avatar(name, color) +
-          '<span class="person-main">' +
-            '<span class="person-name">' + esc(name) + (isMe && name !== 'You' ? ' <span class="you">(you)</span>' : '') + '</span>' +
-            '<span class="person-sub">' + messageWord(count) + '</span>' +
-          '</span>' +
-          '<span class="person-count">' + pct + '%</span>' +
+      return '<' + tag + ' class="person' + (active ? ' is-active' : '') + '"' + attrs + '>' +
+          avatar(participant.key, ctx) +
+          '<span class="person-name">' + esc(name) + (isMe && name !== 'You' ? ' <span class="you">(you)</span>' : '') + '</span>' +
+          '<span class="person-count" title="' + messageWord(count) + '">' + n(count) + '</span>' +
         '</' + tag + '>';
     }).join('');
   }
@@ -346,36 +323,31 @@
     if (!view.interactive && !text) return '';
     var canUseAi = view.aiAvailable === true;
     var action = view.interactive && canUseAi
-      ? '<button class="btn-link" id="ai-summary-btn" type="button">' + (text ? 'Rewrite' : 'Write with AI') + '</button>'
+      ? '<button class="btn-link" id="ai-summary-btn" type="button">' + (text ? 'Rewrite with AI' : 'Write it with AI') + '</button>'
       : '';
-    var placeholder = canUseAi ? 'Add a short overview, or write one with AI.' : 'Add a short overview.';
-    return '<section class="panel panel-summary">' +
-      '<div class="panel-head"><h2>Overview</h2>' + action + '</div>' +
+    var placeholder = 'Add a note';
+    return '<div class="summary">' +
       '<div class="summary-text' + (text ? '' : ' is-empty') + '"' +
-        (view.interactive ? ' contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Chat overview" data-edit="summary"' : '') +
-        ' data-placeholder="' + esc(placeholder) + '">' + esc(text) + '</div>' +
-    '</section>';
+        (view.interactive ? ' contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Note about this chat" data-edit="summary"' : '') +
+        ' data-placeholder="' + esc(placeholder) + '">' + esc(text) + '</div>' + action +
+    '</div>';
   }
 
-  function renderDetails(data) {
+  function describe(data) {
     var stats = data.stats || {};
-    var messages = stats.totalMessageCount || stats.messageCount || 0;
     var people = (data.participants || []).length;
-    var facts = [
-      ['Messages', n(messages)],
-      ['People', n(people)]
-    ];
-    if (stats.wordCount) facts.push(['Words', n(stats.wordCount)]);
-    if (stats.rangeLabel) facts.push(['Time', stats.rangeLabel]);
-    if (stats.durationLabel) facts.push(['Length', stats.durationLabel]);
-    if (stats.attachmentCount) facts.push(['Attachments', n(stats.attachmentCount)]);
-    if (stats.screenshotCount) facts.push(['Screenshots', n(stats.screenshotCount)]);
-    return '<section class="panel panel-details">' +
-      '<div class="panel-head"><h2>Details</h2></div>' +
-      '<dl class="facts">' + facts.map(function (fact) {
-        return '<div><dt>' + esc(fact[0]) + '</dt><dd>' + esc(fact[1]) + '</dd></div>';
-      }).join('') + '</dl>' +
-    '</section>';
+    var days = stats.dayLabels || [];
+    var lines = [messageWord(stats.totalMessageCount || stats.messageCount) +
+      (people > 1 ? ' between ' + n(people) + ' people' : '')];
+    // Clock times only make a range when everything happened on one day.
+    var when = days.length > 1 ? days[0] + ' to ' + days[days.length - 1]
+      : [days[0], stats.rangeLabel].filter(Boolean).join(', ');
+    if (when) lines.push(when);
+    if (stats.attachmentCount) {
+      lines.push(n(stats.attachmentCount) + (stats.attachmentCount === 1 ? ' attachment was' : ' attachments were') + ' left out of the copy');
+    }
+    if (stats.screenshotCount) lines.push(n(stats.screenshotCount) + (stats.screenshotCount === 1 ? ' screenshot' : ' screenshots') + ' taken');
+    return lines;
   }
 
   function renderFilterNote(data, ctx, view) {
@@ -393,29 +365,33 @@
     '</div>';
   }
 
+  /* Header of the chat window: up to three pictures and everyone's names. */
+  function renderStack(data, ctx) {
+    return ctx.participants.slice(0, 3).map(function (participant) {
+      return avatar(participant.key, ctx);
+    }).join('');
+  }
+
+  function namesLabel(ctx) {
+    var names = ctx.participants.slice(0, 3).map(function (participant) { return ctx.nameFor(participant.key); });
+    var more = ctx.participants.length - names.length;
+    if (more > 0) return names.join(', ') + ' and ' + n(more) + ' more';
+    return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0] || 'Conversation';
+  }
+
   function renderSheet(data, view) {
     view = view || {};
     var ctx = buildContext(data, view);
     var participants = data.participants || [];
-    var stats = data.stats || {};
     var title = view.title || 'Conversation';
-    var messages = stats.totalMessageCount || stats.messageCount || 0;
-
-    var dayLabel = '';
-    if (stats.dayLabels && stats.dayLabels.length === 1) dayLabel = stats.dayLabels[0];
-    else if (stats.dayLabels && stats.dayLabels.length > 1) dayLabel = stats.dayLabels.length + ' days';
-
-    var meta = [messageWord(messages), participants.length + (participants.length === 1 ? ' person' : ' people')];
-    if (dayLabel) meta.push(dayLabel);
-    if (stats.rangeLabel) meta.push(stats.rangeLabel);
 
     var youPicker = '';
     if (view.interactive && participants.length > 1) {
-      var options = '<option value="">Not in this chat</option>' + participants.map(function (participant) {
+      var options = '<option value="">Nobody here</option>' + participants.map(function (participant) {
         return '<option value="' + esc(participant.key) + '"' + (ctx.isMe(participant.key) ? ' selected' : '') + '>' +
           esc(ctx.nameFor(participant.key)) + '</option>';
       }).join('');
-      youPicker = '<div class="you-picker"><label for="you-select">Reading as</label>' +
+      youPicker = '<div class="you-picker"><label for="you-select">You are</label>' +
         '<select id="you-select" class="you-select">' + options + '</select></div>';
     }
 
@@ -426,55 +402,43 @@
       : '';
 
     var searchBox = view.interactive
-      ? '<div class="head-search">' + icon('search', 14) +
+      ? '<div class="search">' + icon('search', 18) +
           '<input id="search" type="search" placeholder="Search" aria-label="Search messages" value="' + esc(view.query || '') + '">' +
         '</div>'
-      : '<span class="transcript-note">' + esc(messageWord(messages)) + '</span>';
+      : '';
 
     var styleClass = (view.style === 'feed' ? ' feed' : '') + (view.avatars === false ? ' no-avatars' : '');
-    var people = renderPeople(data, ctx, view);
     var expires = view.expiresAt ? formatDate(view.expiresAt) : '';
-    var footerRight = view.links
-      ? 'Made with <a href="/">Chatframe</a> · <a href="/privacy">Privacy</a>'
-      : 'Made with Chatframe';
-    if (expires) footerRight += ' · Expires ' + esc(expires);
 
-    return '<div class="overview' + styleClass + '" id="sheet">' +
-      '<header class="sheet-head">' +
-        '<p class="source-label">' + esc(data.sourceLabel || 'Copied chat') + '</p>' +
-        '<div class="sheet-title-row">' +
-          '<h1 class="sheet-title">' +
-            (view.interactive
-              ? '<span contenteditable="true" spellcheck="false" role="textbox" aria-label="Conversation title" data-edit="title">' + esc(title) + '</span>'
-              : esc(title)) +
-          '</h1>' +
-          (view.interactive ? '<span class="title-hint" aria-hidden="true">Click to edit</span>' : '') +
-        '</div>' +
-        '<p class="sheet-meta">' + esc(meta.join(' · ')) + '</p>' +
+    return '<div class="sheet' + styleClass + '" id="sheet">' +
+      '<header class="sheet-side">' +
+        '<h1 class="sheet-title">' +
+          (view.interactive
+            ? '<span contenteditable="true" spellcheck="false" role="textbox" aria-label="Chat title" title="Click to rename" data-edit="title">' + esc(title) + '</span>'
+            : esc(title)) +
+        '</h1>' +
+        '<div class="sheet-meta">' + describe(data).map(function (line) { return '<p>' + esc(line) + '</p>'; }).join('') + '</div>' +
+        renderSummary(view.summary, view) +
+        (participants.length ? '<div class="people">' + renderPeople(data, ctx, view) + '</div>' + youPicker : '') +
       '</header>' +
-      '<div class="sheet-grid">' +
-        '<div class="transcript-card">' +
-          '<div class="transcript-head"><h2>Conversation</h2>' + searchBox + '</div>' +
-          warnings +
-          renderFilterNote(data, ctx, view) +
-          '<section class="chat-body" id="turns" aria-label="Conversation">' + renderTurns(data, view) + '</section>' +
+      '<div class="window">' +
+        '<div class="window-head">' +
+          (view.avatars === false ? '' : '<span class="stack">' + renderStack(data, ctx) + '</span>') +
+          '<div class="window-who"><b>' + esc(namesLabel(ctx)) + '</b><span>' + esc(data.sourceLabel || 'Copied chat') + '</span></div>' +
+          searchBox +
         '</div>' +
-        '<aside class="sheet-aside">' +
-          renderSummary(view.summary, view) +
-          (participants.length
-            ? '<section class="panel panel-people">' +
-                '<div class="panel-head"><h2>People</h2><span>' + participants.length + (participants.length === 1 ? ' person' : ' people') + '</span></div>' +
-                '<div class="people">' + people + '</div>' +
-                youPicker +
-              '</section>'
-            : '') +
-          renderDetails(data) +
-        '</aside>' +
+        '<div class="chat-scroll" id="chat-scroll" tabindex="0" role="region" aria-label="Conversation">' +
+        warnings +
+        renderFilterNote(data, ctx, view) +
+        '<section class="chat-body" id="turns" aria-label="Messages">' + renderTurns(data, view) + '</section>' +
+        '<footer class="sheet-foot">' +
+          '<p>Rebuilt from copied text, so details may differ from the original.</p>' +
+          '<p>Made with ' + (view.links ? '<a href="/">Chatframe</a>' : 'Chatframe') + '.' +
+            (expires ? ' This link stops working on ' + esc(expires) + '.' : '') +
+            (view.links ? ' <a href="/privacy">Privacy</a>' : '') + '</p>' +
+        '</footer>' +
+        '</div>' +
       '</div>' +
-      '<footer class="sheet-foot">' +
-        '<span>Rebuilt from pasted text, so it may contain errors.</span>' +
-        '<span>' + footerRight + '</span>' +
-      '</footer>' +
     '</div>';
   }
 
@@ -482,13 +446,14 @@
     renderSheet: renderSheet,
     renderTurns: renderTurns,
     renderFilterNote: renderFilterNote,
+    renderStack: renderStack,
+    namesLabel: namesLabel,
     buildContext: buildContext,
     countVisible: countVisible,
     icon: icon,
     brandMark: BRAND_MARK,
     escape: esc,
     marked: marked,
-    initialsFor: initialsFor,
     palette: PALETTE
   };
 })(typeof window !== 'undefined' ? window : globalThis);

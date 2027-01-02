@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Paste a raw Snapchat, WhatsApp, Discord or Slack export and turn it into a readable, shareable conversation. AI is optional, passwords are supported.">
+  <meta name="description" content="Paste a chat copied from WhatsApp, Snapchat or Discord and read it as bubbles again. Search it, share it with an expiring link, or save it as one file.">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://chatframe.ssoggy.com/">
-  <meta name="theme-color" content="#f4f5f7">
+  <meta name="theme-color" content="#f6f7fb">
   <meta name="color-scheme" content="light dark">
   <meta name="application-name" content="Chatframe">
   <meta name="apple-mobile-web-app-title" content="Chatframe">
@@ -18,19 +18,19 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Chatframe">
   <meta property="og:locale" content="en_US">
-  <meta property="og:title" content="Chatframe — turn chat exports into readable pages">
-  <meta property="og:description" content="Paste a raw chat export. Chatframe restores speakers, timestamps and replies, then gives you a page to edit and share.">
+  <meta property="og:title" content="Chatframe: copied chats, readable again">
+  <meta property="og:description" content="Paste a chat copied from WhatsApp, Snapchat or Discord and read it as bubbles again.">
   <meta property="og:url" content="https://chatframe.ssoggy.com/">
   <meta property="og:image" content="https://chatframe.ssoggy.com/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Chatframe — turn raw chat exports into readable pages">
+  <meta property="og:image:alt" content="The words Copied chats, readable again beside a chat shown as message bubbles">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Chatframe — turn chat exports into readable pages">
-  <meta name="twitter:description" content="Paste a raw chat export. Chatframe restores speakers, timestamps and replies, then gives you a page to edit and share.">
+  <meta name="twitter:title" content="Chatframe: copied chats, readable again">
+  <meta name="twitter:description" content="Paste a chat copied from WhatsApp, Snapchat or Discord and read it as bubbles again.">
   <meta name="twitter:image" content="https://chatframe.ssoggy.com/og-image.png">
-  <meta name="twitter:image:alt" content="Chatframe — turn raw chat exports into readable pages">
-  <title>Chatframe — turn chat exports into readable pages</title>
+  <meta name="twitter:image:alt" content="The words Copied chats, readable again beside a chat shown as message bubbles">
+  <title>Chatframe: copied chats, readable again</title>
   <script src="theme-boot.js"></script>
   <link rel="stylesheet" href="app.css">
   <script type="application/ld+json">
@@ -73,6 +73,7 @@
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
+  <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="/" id="brand-link" aria-label="Chatframe home">
@@ -83,17 +84,17 @@
       </a>
       <div class="topbar-actions">
         <button class="icon-btn" id="theme-btn" type="button" aria-label="Switch to dark theme">
-          <span data-icon="moon" data-icon-size="17"></span>
+          <span data-icon="moon" data-icon-size="17"><svg class="if-light icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg><svg class="if-dark icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span>
         </button>
         <nav id="doc-actions" hidden aria-label="Conversation actions">
           <button class="btn btn-quiet" id="design-btn" type="button" aria-label="Display options">
-            <span data-icon="sliders" data-icon-size="15"></span><span>Display</span>
+            <span data-icon="sliders" data-icon-size="15"><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span><span>Display</span>
           </button>
           <button class="btn btn-quiet" id="new-btn" type="button" aria-label="Start a new chat">
-            <span data-icon="plus" data-icon-size="15"></span><span>New chat</span>
+            <span data-icon="plus" data-icon-size="15"><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span>New chat</span>
           </button>
           <button class="btn btn-primary" id="export-btn" type="button" aria-label="Share this chat">
-            <span data-icon="share" data-icon-size="15"></span><span>Share</span>
+            <span data-icon="share" data-icon-size="15"><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-8.5 8.5"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg></span><span>Share</span>
           </button>
         </nav>
       </div>
@@ -103,116 +104,108 @@
   <main class="app-main" id="main" tabindex="-1">
     <div id="doc-view" hidden></div>
 
-    <div id="import-view" class="wrap" hidden>
-      <button class="back-link" id="import-back" type="button" hidden>
-        <span data-icon="arrow-left" data-icon-size="14"></span> Back to conversation
-      </button>
+    <!-- Shown while the scripts load when a chat is already open in this tab. Same frame as renderSheet(). -->
+    <div id="boot-doc">
+      <span class="sr-only" role="status">Opening your chat</span>
+      <div class="sheet" inert>
+        <div class="sheet-side">
+          <h1 class="sheet-title"><i class="bone" style="width:78%"></i></h1>
+          <div class="sheet-meta"><p><i class="bone" style="width:64%"></i></p><p><i class="bone" style="width:52%"></i></p></div>
+          <div class="summary"><div class="summary-text is-empty" data-placeholder="Add a note"></div></div>
+          <div class="people">
+            <div class="person"><span class="avatar"></span><span class="person-name"><i class="bone" style="width:69px"></i></span></div>
+            <div class="person"><span class="avatar"></span><span class="person-name"><i class="bone" style="width:87px"></i></span></div>
+            <div class="person"><span class="avatar"></span><span class="person-name"><i class="bone" style="width:60px"></i></span></div>
+          </div>
+          <div class="you-picker"><span>You are</span><div class="you-select"><i class="bone" style="width:64px"></i></div></div>
+        </div>
+        <div class="window">
+          <div class="window-head">
+            <span class="stack"><span class="avatar"></span><span class="avatar"></span><span class="avatar"></span></span>
+            <div class="window-who"><b><i class="bone" style="width:55%"></i></b><span><i class="bone" style="width:90px"></i></span></div>
+            <div class="search"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Search" aria-label="Search messages"></div>
+          </div>
+          <div class="chat-scroll"><div class="chat-body">
+            <div class="group me"><span class="avatar"></span><div class="col"><div class="bubble ghost" style="width:190px"></div></div></div>
+            <div class="group"><span class="avatar"></span><div class="col"><div class="bubble ghost" style="width:170px"></div><div class="bubble ghost" style="width:230px"></div></div></div>
+            <div class="group me"><span class="avatar"></span><div class="col"><div class="bubble ghost" style="width:110px"></div></div></div>
+            <div class="group"><span class="avatar"></span><div class="col"><div class="bubble ghost" style="width:300px"></div></div></div>
+            <div class="group me"><span class="avatar"></span><div class="col"><div class="bubble ghost" style="width:240px"></div><div class="bubble ghost" style="width:150px"></div></div></div>
+            <div class="group"><span class="avatar"></span><div class="col"><div class="bubble ghost" style="width:200px"></div></div></div>
+          </div></div>
+        </div>
+      </div>
+    </div>
 
-      <section class="manage-banner" id="manage-panel" hidden aria-labelledby="manage-title">
-        <div>
+    <div id="import-view" class="import is-first">
+      <div class="import-side">
+        <button class="btn-link back-link" id="import-back" type="button" hidden><span data-icon="arrow-left" data-icon-size="17"><svg class="icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></span>Back to your chat</button>
+
+        <section class="manage-banner" id="manage-panel" hidden aria-labelledby="manage-title">
           <h2 id="manage-title">Delete this shared link?</h2>
-          <p>Anyone with the link will lose access. This cannot be undone.</p>
-        </div>
-        <div class="manage-actions">
-          <button class="btn" id="manage-cancel" type="button">Keep it</button>
-          <button class="btn btn-danger" id="manage-delete" type="button">Delete link</button>
-        </div>
-      </section>
-
-      <div class="import-layout">
-        <section class="import-main">
-          <header class="page-head">
-            <h1>New conversation</h1>
-            <p class="lede">Paste a raw chat export or upload a text file. Chatframe groups speakers, timestamps and replies into a readable chat page you can edit and share.</p>
-          </header>
-
-          <section class="composer" aria-labelledby="import-card-title">
-            <div class="composer-head">
-              <label id="import-card-title" for="raw-input">Chat export</label>
-              <span class="detect" id="detect-label" role="status">Waiting for text</span>
-            </div>
-
-            <div class="paste-well" id="paste-well">
-              <textarea id="raw-input" spellcheck="false" autocomplete="off" maxlength="200000" placeholder="Paste the whole export here. Names, timestamps, quote blocks and system lines can stay as they are."></textarea>
-              <div class="paste-meta">
-                <span id="paste-format">Auto-detect</span>
-                <span class="paste-meta-right">
-                  <span id="char-count">0 characters</span>
-                  <button class="btn-link" id="clear-raw" type="button" hidden>Clear</button>
-                </span>
-              </div>
-            </div>
-
-            <div class="composer-controls">
-              <div class="fields">
-                <div class="field-mini">
-                  <label for="import-me">Your name in the export</label>
-                  <input class="input" id="import-me" type="text" maxlength="32" placeholder="Optional, e.g. Sam" autocomplete="off">
-                </div>
-                <div class="field-mini">
-                  <label for="format-select">Format</label>
-                  <select class="input" id="format-select">
-                    <option value="auto">Auto-detect</option>
-                    <option value="snapchat">Snapchat</option>
-                    <option value="whatsapp">WhatsApp</option>
-                    <option value="discord">Discord</option>
-                    <option value="generic">Name: message</option>
-                  </select>
-                </div>
-              </div>
-
-              <label class="use-ai-row" id="use-ai-row" for="use-ai-toggle">
-                <input id="use-ai-toggle" type="checkbox">
-                <span class="use-ai-copy">
-                  <strong>Clean up with AI</strong>
-                  <span id="ai-desc">Checking whether this server has AI…</span>
-                </span>
-              </label>
-
-              <div class="import-status" id="busy" role="status" aria-live="polite" hidden>
-                <span class="import-status-main">
-                  <span class="status-dot" aria-hidden="true"></span>
-                  <span id="busy-text">Reading the raw chat…</span>
-                </span>
-                <button class="btn-link" id="cancel-ai" type="button">Cancel</button>
-              </div>
-              <p class="form-error import-error" id="import-error" role="alert" aria-live="polite"></p>
-
-              <div class="actions">
-                <button class="btn btn-primary" id="create-btn" type="button" aria-keyshortcuts="Control+Enter Meta+Enter" title="Ctrl/⌘ + Enter" disabled>
-                  <span id="create-label">Open chat</span><span data-icon="arrow-up-right" data-icon-size="15"></span>
-                </button>
-                <button class="btn" id="upload-btn" type="button">
-                  <span data-icon="upload" data-icon-size="15"></span> Upload .txt
-                </button>
-              </div>
-              <p class="fine" id="import-note">Pasting alone sends nothing. With AI off, everything stays in your browser.</p>
-            </div>
-          </section>
-
-          <div class="import-foot">
-            <span>Paste text, upload a .txt file, or drop a file onto the box.</span>
-            <span><a href="/privacy">Privacy</a> · No account needed</span>
+          <p>Nobody will be able to open it again.</p>
+          <div class="manage-actions">
+            <button class="btn btn-danger" id="manage-delete" type="button">Delete link</button>
+            <button class="btn btn-quiet" id="manage-cancel" type="button">Keep it</button>
           </div>
         </section>
 
-        <aside class="import-aside" aria-label="Import details">
-          <section class="aside-block">
-            <h2>Supported formats</h2>
-            <p class="aside-copy">Snapchat, WhatsApp, Discord and plain <code>Name: message</code> exports parse locally without AI.</p>
-            <p class="aside-copy">Turn on AI for messier copies from Slack, iMessage, Telegram or Instagram.</p>
-          </section>
-          <section class="aside-block">
-            <h2>Your data</h2>
-            <ul class="aside-list">
-              <li>AI is off by default and only runs when you tick the box.</li>
-              <li>Share links expire after 30 days by default and can be deleted anytime.</li>
-              <li>Password links are encrypted on the server; offline files are encrypted in your browser.</li>
-              <li>No accounts, cookies, analytics or external fonts.</li>
-            </ul>
-          </section>
-        </aside>
+        <header>
+          <h1><span class="word">Copied</span> <span class="word">chats,</span> <span class="word">readable</span> <span class="word">again</span></h1>
+          <p class="lede">Paste a conversation from WhatsApp, Snapchat or Discord. Get back a clean chat you can search, tidy up and share with a link.</p>
+        </header>
+
+        <div class="composer" id="paste-well">
+          <label class="sr-only" for="raw-input">Your copied chat</label>
+          <textarea id="raw-input" spellcheck="false" autocomplete="off" maxlength="200000" placeholder="Paste your chat, or drop a .txt export here"></textarea>
+          <div class="paste-meta" id="paste-meta" hidden>
+            <button class="btn-link" id="clear-raw" type="button">Clear</button>
+            <span id="char-count"></span>
+          </div>
+          <label class="use-ai-row" id="use-ai-row" for="use-ai-toggle" hidden>
+            <span class="use-ai-copy">
+              <strong>Fix messy text with AI</strong>
+              <span id="ai-desc"></span>
+            </span>
+            <input id="use-ai-toggle" type="checkbox">
+          </label>
+          <div class="toolbar">
+            <button class="icon-btn" id="upload-btn" type="button" aria-label="Upload a .txt file" title="Upload a .txt file"><span data-icon="upload" data-icon-size="19"><svg class="icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 20h14"/></svg></span></button>
+            <select class="input" id="format-select" aria-label="App the chat came from" title="App the chat came from">
+              <option value="auto">Any app</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="snapchat">Snapchat</option>
+              <option value="discord">Discord</option>
+              <option value="generic">Name: message</option>
+            </select>
+            <input class="input" id="import-me" type="text" maxlength="32" placeholder="Your name" aria-label="Your name in the chat" title="Puts your messages on the right" autocomplete="off">
+            <button class="btn btn-primary" id="create-btn" type="button" aria-keyshortcuts="Control+Enter Meta+Enter" title="Ctrl/⌘ + Enter" disabled><span id="create-label">Open chat</span></button>
+          </div>
+        </div>
+
+        <div class="import-status" id="busy" role="status" aria-live="polite" hidden>
+          <span id="busy-text">Reading the chat…</span>
+          <button class="btn-link" id="cancel-ai" type="button">Cancel</button>
+        </div>
+        <p class="form-error" id="import-error" role="alert" aria-live="polite"></p>
+        <p class="fine"><span data-icon="lock" data-icon-size="16"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></span><span><span id="import-note">Stays in your browser until you share it.</span> <a href="/privacy">How privacy works</a></span></p>
       </div>
+
+      <section class="window preview-window is-before" id="preview-window" aria-label="Preview">
+        <div class="window-head">
+          <span class="stack" id="preview-stack"><span class="avatar"></span><span class="avatar"></span><span class="avatar"></span></span>
+          <div class="window-who"><b id="preview-names"><i class="bone" style="width:60%"></i></b><span id="detect-label" role="status">Example chat</span></div>
+          <button class="btn" id="try-example" type="button">Try it</button>
+        </div>
+        <div class="chat-scroll" id="preview-scroll" tabindex="0" aria-label="Preview messages" role="region">
+          <div class="chat-body" id="preview"></div>
+        </div>
+        <div class="raw" aria-hidden="true"><div class="raw-paper" id="raw-paper"></div><div class="raw-lines" id="raw-lines"><div><i class="bone" style="width:58%"></i></div><div><i class="bone" style="width:66%"></i></div><div><i class="bone" style="width:74%"></i></div><div><i class="bone" style="width:44%"></i></div><div><i class="bone" style="width:90%"></i></div><div><i class="bone" style="width:56%"></i></div><div><i class="bone" style="width:72%"></i></div><div><i class="bone" style="width:84%"></i></div><div><i class="bone" style="width:64%"></i></div><div><i class="bone" style="width:60%"></i></div></div></div>
+        <div class="segmented before-after" id="before-after" role="group" aria-label="Compare with the copied text">
+          <button type="button" data-value="before" aria-pressed="true">Before</button>
+          <button type="button" data-value="after" aria-pressed="false">After</button>
+        </div>
+      </section>
     </div>
   </main>
 
@@ -222,41 +215,40 @@
     <div class="modal-card">
       <div class="modal-head">
         <div>
-          <h2 id="design-title">Display</h2>
-          <p>Applies to this page and new shares.</p>
+          <h2 id="design-title">Make it yours</h2>
+          <p>Anything you share next will look like this too.</p>
         </div>
-        <button class="close" type="button" data-close="design-dialog" aria-label="Close">×</button>
+        <button class="close" type="button" data-close="design-dialog" aria-label="Close"><span data-icon="close" data-icon-size="19"><svg class="icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></span></button>
       </div>
 
       <div class="field">
-        <label>Theme</label>
-        <div class="segmented" id="theme-choices">
+        <label id="theme-label">Theme</label>
+        <div class="segmented" role="group" aria-labelledby="theme-label" id="theme-choices">
           <button type="button" data-value="light" aria-pressed="true">Light</button>
           <button type="button" data-value="dark" aria-pressed="false">Dark</button>
         </div>
       </div>
 
       <div class="field">
-        <label>Chat style</label>
-        <div class="segmented" id="style-choices">
+        <label id="style-label">Messages</label>
+        <div class="segmented" role="group" aria-labelledby="style-label" id="style-choices">
           <button type="button" data-value="bubbles" aria-pressed="true">Bubbles</button>
-          <button type="button" data-value="feed" aria-pressed="false">Feed</button>
+          <button type="button" data-value="feed" aria-pressed="false">List</button>
         </div>
       </div>
 
       <div class="field">
-        <label>Profile pictures</label>
-        <div class="segmented" id="avatar-choices">
+        <label id="avatar-label">Profile pictures</label>
+        <div class="segmented" role="group" aria-labelledby="avatar-label" id="avatar-choices">
           <button type="button" data-value="show" aria-pressed="true">Show</button>
           <button type="button" data-value="hide" aria-pressed="false">Hide</button>
         </div>
-        <div class="hint">The lettered circles next to names. Hide them for a more compact read.</div>
       </div>
 
       <div class="field">
         <label for="me-name-input">Your display name</label>
         <input class="input" id="me-name-input" type="text" maxlength="32" placeholder="You" autocomplete="off">
-        <div class="hint">Shown when the export labels you as “Me”.</div>
+        <div class="hint">Used where the copy only says “Me”.</div>
       </div>
 
       <div class="modal-actions">
@@ -270,32 +262,26 @@
       <div class="modal-head">
         <div>
           <h2 id="export-title">Share this chat</h2>
-          <p>A read-only link, or a single HTML file that works offline.</p>
+          <p>Send a link or keep a copy that works offline.</p>
         </div>
-        <button class="close" type="button" data-close="export-dialog" aria-label="Close">×</button>
+        <button class="close" type="button" data-close="export-dialog" aria-label="Close"><span data-icon="close" data-icon-size="19"><svg class="icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></span></button>
       </div>
 
       <div class="tabs" role="tablist" aria-label="Sharing method">
-        <button class="share-tab is-active" id="tab-link" type="button" role="tab" aria-selected="true" data-mode="link">Share link</button>
-        <button class="share-tab" id="tab-file" type="button" role="tab" aria-selected="false" tabindex="-1" data-mode="file">Offline file</button>
+        <button class="share-tab is-active" id="tab-link" type="button" role="tab" aria-selected="true" data-mode="link">Link</button>
+        <button class="share-tab" id="tab-file" type="button" role="tab" aria-selected="false" tabindex="-1" data-mode="file">File</button>
       </div>
 
       <div id="share-link-panel">
-        <div class="share-target">
-          <span data-icon="link" data-icon-size="16"></span>
-          <div>
-            <strong>A page on this server</strong>
-            <span id="share-intro">Anyone with the link can open it.</span>
-          </div>
-        </div>
-        <div class="notice" id="share-server-note" hidden><strong>Share links are unavailable.</strong> The offline file still works.</div>
+        <p class="share-target" id="share-intro">Anyone with the link can open it.</p>
+        <div class="notice" id="share-server-note" hidden>Links are not available on this server right now. You can still save a file.</div>
         <div class="share-result" id="share-result" hidden>
-          <div class="share-result-head"><b>Your link is ready</b></div>
-          <div class="share-link-row">
+          <b id="share-title">Your link is ready</b>
+          <div class="share-link-row" id="share-link-row">
             <input class="input" id="share-url" type="text" readonly aria-label="Share link">
             <button class="btn" id="copy-link" type="button">Copy</button>
           </div>
-          <div class="share-result-foot">
+          <div class="share-result-foot" id="share-foot">
             <a id="open-link" href="#" target="_blank" rel="noopener noreferrer">Open link</a>
             <button class="btn-link" id="copy-manage" type="button">Copy delete link</button>
             <button class="btn-link" id="native-share" type="button" hidden>Share…</button>
@@ -324,7 +310,7 @@
       <div id="share-file-panel" hidden>
         <div class="file-target">
           <strong id="export-file-label">chat.html</strong>
-          <span>Self-contained page. Works offline; nothing is uploaded.</span>
+          <span>Opens in any browser. Nothing is uploaded.</span>
         </div>
       </div>
 
@@ -333,7 +319,7 @@
       <label class="check-row" id="lock-row" for="lock-toggle">
         <input id="lock-toggle" type="checkbox">
         <span class="check-copy">
-          <strong>Password protect</strong>
+          <strong>Lock with a password</strong>
           <span id="lock-sub">Require a password before the link opens.</span>
         </span>
       </label>
@@ -348,18 +334,16 @@
         </div>
         <div class="field">
           <label for="export-hint">Password hint <span class="you">(optional)</span></label>
-          <input class="input" id="export-hint" type="text" maxlength="80" placeholder="Something only you would get">
-          <div class="hint">Visible before unlocking. Don’t put the password in it.</div>
+          <input class="input" id="export-hint" type="text" maxlength="80" placeholder="Where we met">
+          <div class="hint">Anyone who opens the link can see this.</div>
         </div>
-        <p class="hint">There is no password recovery.</p>
+        <p class="hint">If the password is lost, the chat cannot be opened.</p>
       </div>
 
       <div class="form-error" id="export-error" role="alert"></div>
-      <div class="modal-actions between">
-        <button class="btn btn-quiet" id="print-btn" type="button">
-          <span data-icon="printer" data-icon-size="15"></span> Print / PDF
-        </button>
+      <div class="modal-actions">
         <button class="btn btn-primary" id="share-go" type="button">Create link</button>
+        <button class="btn btn-quiet" id="print-btn" type="button">Print or save as PDF</button>
       </div>
       <p class="modal-note" id="export-note">Save the delete link if you may want to remove this later.</p>
     </div>
@@ -368,7 +352,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <noscript>
-    <div class="wrap">
+    <div class="site-page">
       <p class="lede">Chatframe needs JavaScript to parse and display a conversation. Enable it and reload this page.</p>
     </div>
   </noscript>

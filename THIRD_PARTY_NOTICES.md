@@ -35,3 +35,8 @@ SOFTWARE.
 ## Sentry JavaScript SDK
 
 The browser SDK in `public/vendor/` is MIT licensed (<https://github.com/getsentry/sentry-javascript>).
+
+## Figtree
+
+Font files in `public/fonts/` are Figtree, Copyright 2022 The Figtree Project Authors
+(<https://github.com/erikdkennedy/figtree>), under the SIL Open Font License 1.1. Full text: `public/fonts/OFL.txt`.

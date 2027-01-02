@@ -48,11 +48,10 @@ test('renders chat bubbles with own messages right-aligned', () => {
   }, {});
   const html = renderSheet(data, { title: 'Test', interactive: true });
   assert.match(html, /class="group me"/);
-  assert.match(html, /class="bubble b-first"/);
-  assert.match(html, /class="bubble b-last"/);
+  assert.equal(html.match(/class="bubble"/g).length, 3);
   assert.match(html, /class="system"/);
   assert.ok(!html.includes('--p:undefined'), 'every avatar must have a resolved color');
-  assert.ok(!/class="overview feed/.test(html), 'default view should be bubbles');
+  assert.ok(!/class="sheet feed/.test(html), 'default view should be bubbles');
 });
 
 test('search highlighting escapes both sides of the match', () => {
@@ -69,5 +68,13 @@ test('person filter and search narrow visible messages', () => {
   assert.equal(countVisible(data, {}), 3);
   assert.equal(countVisible(data, { filter: 'ann' }), 2);
   assert.equal(countVisible(data, { filter: 'ann', query: 'PIZZA' }), 1);
-  assert.match(renderTurns(data, { query: 'zzz', interactive: true }), /No messages match/);
+  assert.match(renderTurns(data, { query: 'zzz', interactive: true }), /Nothing matches/);
+});
+
+test('profile pictures show one capital letter', () => {
+  const names = ['sam', 'Priya Shah', '~ jonas', 'élodie', '🎉🎉'];
+  const messages = names.map((name) => ({ type: 'message', senderRaw: name, senderKey: name, text: 'hi' }));
+  const html = renderSheet(rebuild({ source: 'generic', messages }, {}), { title: 'Test', interactive: true });
+  const people = html.slice(html.indexOf('class="people"'), html.indexOf('class="you-picker"'));
+  assert.deepEqual([...people.matchAll(/class="avatar"[^>]*>([^<]*)</g)].map((m) => m[1]), ['S', 'P', 'J', 'É', '?']);
 });
