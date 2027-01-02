@@ -38,6 +38,9 @@
     radial-gradient(70% 60% at 0 100%, #e9dcfb 0, transparent 100%),
     #eef1fa;
   --wall-ink: #4b5468;
+  --glow-a: rgba(120, 164, 255, .42);
+  --glow-b: rgba(255, 176, 158, .34);
+  --glow-c: rgba(140, 222, 200, .34);
   --bone: rgba(84, 100, 150, .17);
   --sheen: rgba(255, 255, 255, .6);
   --mark: #ffd257;
@@ -72,6 +75,9 @@ html[data-theme="dark"] {
     radial-gradient(70% 60% at 0 100%, #2f2450 0, transparent 100%),
     #12151e;
   --wall-ink: #b3bbcd;
+  --glow-a: rgba(48, 88, 214, .30);
+  --glow-b: rgba(160, 62, 110, .22);
+  --glow-c: rgba(28, 128, 118, .22);
   --bone: rgba(178, 194, 240, .15);
   --sheen: rgba(214, 224, 255, .13);
   --danger: #ff8d8d;
@@ -121,7 +127,20 @@ html[data-theme="light"] .if-dark, html[data-theme="dark"] .if-light { display: 
 
 /* Top bar */
 
-.topbar { position: sticky; top: 0; z-index: 30; background: var(--page); }
+.topbar { position: sticky; top: 0; z-index: 30; }
+/* Blur sits on a layer of its own and fades out downwards, so the bar has no hard edge. */
+.topbar::before { content: ""; position: absolute; z-index: -1; inset: 0 0 -14px; background: linear-gradient(color-mix(in srgb, var(--page) 62%, transparent) 40%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); -webkit-mask-image: linear-gradient(#000 65%, transparent); mask-image: linear-gradient(#000 65%, transparent); pointer-events: none; }
+
+/* Slow coloured light behind the page. Plain gradients that only move, so it costs almost nothing. */
+.aurora { position: fixed; z-index: -1; inset: 0; overflow: hidden; pointer-events: none; transition: opacity .6s; }
+.aurora i { position: absolute; width: 74vmax; height: 74vmax; border-radius: 50%; background: radial-gradient(closest-side, var(--glow), transparent); animation: float-a 26s ease-in-out infinite alternate; }
+.aurora i:nth-child(1) { --glow: var(--glow-a); top: -38vmax; left: -22vmax; }
+.aurora i:nth-child(2) { --glow: var(--glow-b); top: -30vmax; right: -26vmax; animation-name: float-b; animation-duration: 32s; }
+.aurora i:nth-child(3) { --glow: var(--glow-c); bottom: -48vmax; left: 18vmax; animation-name: float-c; animation-duration: 38s; }
+body:has(#doc-view:not([hidden])) .aurora, html[data-boot="doc"] .aurora { opacity: .55; }
+@keyframes float-a { to { transform: translate(14vmax, 9vmax) scale(1.12); } }
+@keyframes float-b { to { transform: translate(-12vmax, 12vmax) scale(.9); } }
+@keyframes float-c { to { transform: translate(-16vmax, -10vmax) scale(1.15); } }
 .topbar-inner {
   display: flex;
   align-items: center;
@@ -436,7 +455,19 @@ body :not(.feed) > .window .group.me .meta b, body :not(.feed) > .window .group.
   box-shadow: 0 0 0 1px var(--line), var(--shadow-m);
   transition: box-shadow .2s;
 }
-.composer:has(textarea:focus) { box-shadow: 0 0 0 2px var(--accent-top), 0 0 0 6px var(--accent-soft), var(--shadow-m); }
+.composer:has(textarea:focus) { box-shadow: 0 0 0 2px var(--accent-top), 0 0 0 6px var(--accent-soft), 0 24px 60px -24px rgba(63, 116, 255, .45); }
+/* A band of colour runs around the box while you are in it. */
+@property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes spin { to { --spin: 360deg; } }
+.composer { position: relative; }
+.composer::before {
+  content: ""; position: absolute; z-index: 1; inset: -2px; padding: 2px; border-radius: 26px; opacity: 0; pointer-events: none;
+  background: conic-gradient(from var(--spin), #3f74ff, #9a6bff, #ff8f7a, #4fd1b5, #3f74ff);
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  transition: opacity .3s;
+}
+.composer:has(textarea:focus)::before, .composer.is-dragging::before { opacity: 1; animation: spin 5s linear infinite; }
 .composer.is-dragging { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-top), var(--shadow-m); }
 .composer textarea {
   display: block;
@@ -682,6 +713,32 @@ html[data-theme="dark"] .share-result-note { color: var(--ink); }
 .group.is-entering.me { transform-origin: 100% 100%; }
 .group.is-entering .avatar { animation: pop-avatar .6s var(--spring) both; animation-delay: calc(var(--i, 0) * 45ms + 200ms); }
 
+/* The preview leans towards the pointer. app.js sets the angles. */
+@media (hover: hover) and (min-width: 1001px) {
+  .preview-window { transform: perspective(1500px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)); transition: transform .5s var(--ease); }
+  .preview-window::after { content: ""; position: absolute; z-index: -1; inset: 0; background: radial-gradient(420px circle at var(--light, 50% 0), rgba(255, 255, 255, .75), transparent 70%); opacity: 0; transition: opacity .4s; pointer-events: none; }
+  .preview-window:hover::after { opacity: 1; }
+  html[data-theme="dark"] .preview-window::after { background: radial-gradient(420px circle at var(--light, 50% 0), rgba(110, 146, 255, .26), transparent 70%); }
+}
+/* The open button wakes up when there is something to open. */
+#create-btn:not(:disabled) { animation: ready .9s var(--ease); }
+@keyframes ready { 0% { transform: scale(.94); box-shadow: 0 0 0 0 rgba(63, 116, 255, .55); } 45% { transform: scale(1.04); } 100% { transform: none; box-shadow: 0 0 0 16px rgba(63, 116, 255, 0); } }
+
+/* Shared links and saved files have no script, so their first messages arrive with CSS alone. */
+.export-body .sheet-side { animation: side-in .6s var(--ease) both; }
+.export-body .chat-body > :nth-child(-n+10) { animation: rise .6s var(--ease) both .55s; }
+.export-body .chat-body > :nth-child(1) { animation-delay: .15s; }
+.export-body .chat-body > :nth-child(2) { animation-delay: .2s; }
+.export-body .chat-body > :nth-child(3) { animation-delay: .25s; }
+.export-body .chat-body > :nth-child(4) { animation-delay: .3s; }
+.export-body .chat-body > :nth-child(5) { animation-delay: .35s; }
+.export-body .chat-body > :nth-child(6) { animation-delay: .4s; }
+.export-body .chat-body > :nth-child(7) { animation-delay: .45s; }
+.export-body .chat-body > :nth-child(8) { animation-delay: .5s; }
+.site-page > * { animation: rise .7s var(--ease) both; }
+.site-page > :nth-child(2) { animation-delay: 80ms; }
+.site-page > :nth-child(n+3) { animation-delay: 160ms; }
+
 /* Further down, messages rise in as they are scrolled to. Long chats skip this and draw only what is on screen. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
@@ -795,7 +852,7 @@ html[data-vt="theme"]::view-transition-old(root), html[data-vt="theme"]::view-tr
 @media print {
   @page { margin: 16mm 14mm; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  .topbar, .toast, .filter-note, .window-head, .chat-warnings, dialog, .summary .btn-link, .summary-text.is-empty, .people, .you-picker, .context-assign, .skip { display: none !important; }
+  .aurora, .topbar, .toast, .filter-note, .window-head, .chat-warnings, dialog, .summary .btn-link, .summary-text.is-empty, .people, .you-picker, .context-assign, .skip { display: none !important; }
   :root, html[data-theme="dark"] {
     color-scheme: light;
     --page: #fff; --surface: #fff; --soft: #fff; --wall: #fff; --wall-ink: #5b6375; --ink: #10131c; --muted: #5b6375; --bubble: #eef0f6; --glass: #eef0f6;

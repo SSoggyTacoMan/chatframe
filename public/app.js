@@ -675,6 +675,31 @@
     story.timer = setTimeout(stopStory, fly + 1700);
   }
 
+  /* The preview leans a little towards the pointer, with a soft light under it. */
+  function bindTilt() {
+    var card = els.previewWindow;
+    if (!window.matchMedia('(hover: hover) and (min-width: 1001px)').matches) return;
+    var frame = 0;
+    card.addEventListener('pointermove', function (event) {
+      if (calm.matches || frame) return;
+      frame = requestAnimationFrame(function () {
+        frame = 0;
+        /* offset* ignores the tilt itself, so the card does not chase its own movement. */
+        var x = (event.pageX - card.offsetLeft) / card.offsetWidth;
+        var y = (event.pageY - card.offsetTop) / card.offsetHeight;
+        card.style.setProperty('--tilt-x', ((.5 - y) * 3).toFixed(2) + 'deg');
+        card.style.setProperty('--tilt-y', ((x - .5) * 4).toFixed(2) + 'deg');
+        card.style.setProperty('--light', (x * 100).toFixed(1) + '% ' + (y * 100).toFixed(1) + '%');
+      });
+    });
+    card.addEventListener('pointerleave', function () {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      card.style.removeProperty('--tilt-x');
+      card.style.removeProperty('--tilt-y');
+    });
+  }
+
   function onRawChanged() {
     els.importError.textContent = '';
     syncImport();
@@ -1306,6 +1331,14 @@
       els.fileInput.value = '';
     });
     els.rawInput.addEventListener('input', onRawChanged);
+    /* Browsers insert a long paste line by line, which can freeze the page. Put big ones in at once. */
+    els.rawInput.addEventListener('paste', function (event) {
+      var text = event.clipboardData ? event.clipboardData.getData('text/plain') : '';
+      if (text.length < 20000) return;
+      event.preventDefault();
+      var box = els.rawInput;
+      setRawText(box.value.slice(0, box.selectionStart) + text.replace(/\r\n?/g, '\n') + box.value.slice(box.selectionEnd));
+    });
     els.rawInput.addEventListener('keydown', function (event) {
       if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
         event.preventDefault();
@@ -1364,6 +1397,7 @@
       button.addEventListener('click', function () { document.getElementById(button.getAttribute('data-close')).close(); });
     });
 
+    bindTilt();
     bindDocEvents();
     bindDesign();
     bindShare();
