@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
+const net = require('node:net');
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chatframe-test-'));
 process.env.CHATFRAME_DATA_DIR = dataDir;
@@ -14,7 +15,7 @@ process.env.OPENAI_API_KEY = '';
 process.env.PUBLIC_BASE_URL = '';
 process.env.TRUST_PROXY = '1';
 
-const { handleRequest } = require('../lib/app');
+const { handleClientError, handleRequest } = require('../lib/app');
 const store = require('../lib/store');
 
 let server;
@@ -177,5 +178,31 @@ test('only listed files are served', async () => {
   assert.equal((await call('/fonts/atkinson-latin.woff2')).status, 404);
   for (const probe of ['/..%2fpackage.json', '/%2e%2e/lib/app.js', '/.env', '/nope']) {
     assert.equal((await call(probe)).status, 404, probe);
+  }
+});
+
+test('a connection that times out unused is closed without an answer', async () => {
+  const strict = http.createServer({ connectionsCheckingInterval: 50 }, handleRequest);
+  strict.headersTimeout = 200;
+  strict.on('clientError', handleClientError);
+  await new Promise((resolve) => strict.listen(0, '127.0.0.1', resolve));
+  /* Sends the given bytes, then returns everything received until the server closes. */
+  const reply = (bytes) => new Promise((resolve, reject) => {
+    let received = '';
+    const socket = net.connect(strict.address().port, '127.0.0.1', () => bytes && socket.write(bytes));
+    socket.on('data', (chunk) => { received += chunk; });
+    socket.on('error', reject);
+    socket.on('close', () => resolve(received));
+  });
+  try {
+    const [idle, partial, malformed] = await Promise.all([
+      reply(''), reply('GET / HTTP/1.1\r\nHost: x\r\n'), reply('nonsense\r\n\r\n')
+    ]);
+    /* Browsers open spare connections; a reply here would be read as the answer to their next request. */
+    assert.equal(idle, '');
+    assert.match(partial, /^HTTP\/1\.1 408 /);
+    assert.match(malformed, /^HTTP\/1\.1 400 /);
+  } finally {
+    strict.close();
   }
 });
