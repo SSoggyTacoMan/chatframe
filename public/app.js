@@ -6,6 +6,7 @@
   var $$ = function (selector) { return Array.prototype.slice.call(document.querySelectorAll(selector)); };
 
   var SETTINGS_KEY = 'chatframe.settings.v1';
+  var LEFTOVERS_KEY = 'chatframe.leftovers.v1';
   var SESSION_KEY = 'chatframe.session.v3';
   var PBKDF2_ITERATIONS = 600000;
   var AI_TIMEOUT_MS = 65000;
@@ -306,6 +307,7 @@
     els.docView.innerHTML = ChatRenderer.renderSheet(state.data, viewOptions());
     /* Long chats skip drawing what is off screen. Short ones get messages that rise in as you scroll. */
     $('#turns').classList.add(state.data.messages.length > 300 ? 'is-long' : 'is-live');
+    $('#turns').toggleAttribute('data-searched', !!state.query.trim());
     $('#chat-scroll').scrollTop = top;
     syncSummary();
     document.title = (state.title || 'Conversation') + ' — Chatframe';
@@ -1073,7 +1075,10 @@
     }, 'The link could not be created.');
     if (state.chat !== chat) {
       /* Another chat was opened meanwhile. Nobody could delete this link later, so take it down now. */
-      await deleteLink({ id: result.id, token: result.manageToken });
+      keepLeftovers(leftovers().concat({ id: result.id, token: result.manageToken }));
+      var gone = await removeLeftovers();
+      toast(gone ? 'The link for your previous chat was deleted.'
+        : 'The link for your previous chat could not be deleted yet. Chatframe will try again.', !gone);
       return;
     }
     state.lastShare = {
@@ -1083,6 +1088,36 @@
     saveSessionNow();
     els.password.value = els.confirm.value = els.hint.value = '';
     els.lockToggle.checked = false;
+  }
+
+  /* Links waiting to be deleted. Saved before each attempt, so a failed request or a
+     closed tab never loses the only token that can delete them. */
+  var unsaved = [];
+
+  function leftovers() {
+    return readJSON('localStorage', LEFTOVERS_KEY) || unsaved;
+  }
+
+  function keepLeftovers(links) {
+    unsaved = links;
+    writeStored('localStorage', LEFTOVERS_KEY, links.length ? links : null);
+  }
+
+  async function removeLeftovers() {
+    var links = leftovers();
+    for (var i = 0; i < links.length; i++) {
+      var id = links[i].id;
+      try {
+        await requestJSON('/api/shares?id=' + encodeURIComponent(id), {
+          method: 'DELETE',
+          headers: { 'x-share-token': links[i].token }
+        }, 'The link could not be deleted.');
+      } catch (error) {
+        if (error.status !== 404) continue;
+      }
+      keepLeftovers(leftovers().filter(function (link) { return link.id !== id; }));
+    }
+    return !leftovers().length;
   }
 
   async function deleteLink(share) {
@@ -1457,6 +1492,8 @@
     writeStored('localStorage', 'chatframe.ai.v1', null);
     writeStored('sessionStorage', 'chatframe.session.v2', null);
     checkServer();
+    removeLeftovers();
+    window.addEventListener('online', removeLeftovers);
   }
 
   init();
