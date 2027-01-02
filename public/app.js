@@ -48,7 +48,7 @@
 
   var els = {};
   var sessionTimer, toastTimer, detectTimer;
-  var introPlayed = false;
+  var previewed = '';
 
   /* ------------------------------------------------------------
      Storage
@@ -172,6 +172,61 @@
     return data;
   }
 
+  var calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  /* Animate from the current page to whatever update() leaves behind. Browsers
+     without view transitions, and people who prefer less motion, just get the update. */
+  function transition(kind, update) {
+    if (!document.startViewTransition || calm.matches || document.hidden) {
+      update();
+      return null;
+    }
+    var root = document.documentElement;
+    root.setAttribute('data-vt', kind);
+    var running = document.startViewTransition(update);
+    transition.latest = running;
+    running.ready.catch(function () { /* skipped: the update still ran */ });
+    running.finished.finally(function () {
+      if (transition.latest === running) root.removeAttribute('data-vt');
+    });
+    return running;
+  }
+
+  /* The new theme spreads out from the button that asked for it. */
+  function switchTheme(button, update) {
+    var box = button.getBoundingClientRect();
+    var x = box.left + box.width / 2;
+    var y = box.top + box.height / 2;
+    var radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    var running = transition('theme', update);
+    if (running) running.ready.then(function () {
+      document.documentElement.animate(
+        { clipPath: ['circle(0 at ' + x + 'px ' + y + 'px)', 'circle(' + radius + 'px at ' + x + 'px ' + y + 'px)'] },
+        { duration: 550, easing: 'cubic-bezier(.4, 0, .2, 1)', pseudoElement: '::view-transition-new(root)' }
+      );
+    }, function () { /* skipped */ });
+  }
+
+  /* Let the first screenful of messages arrive one by one. The rest are just there,
+     because animating thousands of messages nobody can see makes long chats stutter. */
+  function enter(container) {
+    var items = Array.prototype.slice.call(container.children, 0, 14);
+    items.forEach(function (item, index) {
+      item.style.setProperty('--i', index);
+      item.classList.add('is-entering');
+    });
+    setTimeout(function () {
+      items.forEach(function (item) { item.classList.remove('is-entering'); });
+    }, 1700);
+  }
+
+  function openDoc() {
+    transition('open', function () {
+      renderDoc({ fresh: true });
+      els.main.focus({ preventScroll: true });
+    });
+  }
+
   function applyTheme() {
     document.documentElement.setAttribute('data-theme', state.theme);
     var meta = $('meta[name="theme-color"]');
@@ -203,6 +258,7 @@
   function renderDoc(options) {
     state.view = 'doc';
     els.importView.hidden = true;
+    els.importView.classList.remove('is-first');
     els.docView.hidden = false;
     els.docActions.hidden = false;
     var fresh = options && options.fresh;
@@ -211,7 +267,10 @@
     els.docView.innerHTML = ChatRenderer.renderSheet(state.data, viewOptions());
     $('#chat-scroll').scrollTop = top;
     document.title = (state.title || 'Conversation') + ' — Chatframe';
-    if (fresh) window.scrollTo(0, 0);
+    if (fresh) {
+      enter($('#turns'));
+      window.scrollTo(0, 0);
+    }
   }
 
   /* Update only the chat body and filter notice so #search keeps focus. */
@@ -221,7 +280,11 @@
     if (turns) turns.innerHTML = ChatRenderer.renderTurns(state.data, options);
     var ctx = ChatRenderer.buildContext(state.data, options);
     var note = $('#filter-note');
-    if (note) note.outerHTML = ChatRenderer.renderFilterNote(state.data, ctx, options);
+    if (note) {
+      var wasHidden = note.hidden;
+      note.outerHTML = ChatRenderer.renderFilterNote(state.data, ctx, options);
+      $('#filter-note').classList.toggle('is-new', wasHidden);
+    }
     $$('.person[data-filter]').forEach(function (button) {
       var active = button.getAttribute('data-filter') === state.filter;
       button.classList.toggle('is-active', active);
@@ -266,6 +329,7 @@
         var key = person.getAttribute('data-filter');
         state.filter = state.filter === key ? '' : key;
         updateChatFilter();
+        enter($('#turns'));
       } else if (event.target.closest('[data-clear-filters]')) {
         clearFilters();
       } else if (event.target.closest('#ai-summary-btn')) {
@@ -277,7 +341,7 @@
       if (event.target.id === 'you-select') {
         state.meKey = event.target.value;
         saveSession();
-        renderDoc();
+        transition('style', renderDoc);
       } else if (event.target.hasAttribute('data-assign')) {
         assignContext(event.target.getAttribute('data-assign'), event.target.value);
       }
@@ -390,7 +454,10 @@
     var parsed = raw ? parseLocally(raw) : ChatParser.parse(EXAMPLE, { format: 'whatsapp', meName: 'Sam' });
     var total = parsed && !parsed.error && parsed.stats ? parsed.stats.totalMessageCount : 0;
     els.tryExample.hidden = !!raw;
-    els.preview.classList.toggle('is-intro', !raw && !introPlayed);
+    /* Animate when the preview changes between empty, example and pasted, not on every keystroke. */
+    var showing = !total ? 'empty' : raw ? 'pasted' : 'example';
+    var changed = showing !== previewed;
+    previewed = showing;
     if (!total) {
       els.previewStack.innerHTML = '';
       els.previewNames.textContent = willUseAI() ? 'Ready for AI' : 'No messages found yet';
@@ -408,10 +475,7 @@
     els.preview.innerHTML = ChatRenderer.renderTurns(
       Object.assign({}, parsed, { messages: parsed.messages.slice(0, PREVIEW_MESSAGES) }), view
     ) + (parsed.messages.length > PREVIEW_MESSAGES ? '<p class="preview-more">Open the chat to see the rest</p>' : '');
-    if (!raw && !introPlayed) {
-      $$('#preview .group').forEach(function (group, index) { group.style.setProperty('--i', index); });
-    }
-    introPlayed = true;
+    if (changed) enter(els.preview);
   }
 
   function onRawChanged() {
@@ -508,8 +572,7 @@
     saveSettings();
     saveSession();
     els.rawInput.value = '';
-    renderDoc({ fresh: true });
-    els.main.focus({ preventScroll: true });
+    openDoc();
   }
 
   /* ------------------------------------------------------------
@@ -574,12 +637,15 @@
     });
   }
 
+  function showSettings() {
+    applyTheme();
+    if (state.view === 'doc') renderDoc();
+  }
+
   function commitSettings() {
     saveSettings();
     saveSession();
-    applyTheme();
     syncDesign();
-    if (state.view === 'doc') renderDoc();
   }
 
   function bindDesign() {
@@ -592,13 +658,17 @@
       $('#' + id).addEventListener('click', function (event) {
         var button = event.target.closest('[data-value]');
         if (!button) return;
+        if (button.getAttribute('aria-pressed') === 'true') return;
         setters[id](button.getAttribute('data-value'));
         commitSettings();
+        if (id === 'theme-choices') switchTheme(button, showSettings);
+        else transition('style', showSettings);
       });
     });
     els.meNameInput.addEventListener('input', function () {
       state.meName = els.meNameInput.value.trim() || 'You';
       commitSettings();
+      showSettings();
     });
     els.designBtn.addEventListener('click', function () {
       syncDesign();
@@ -951,15 +1021,20 @@
     els.themeBtn.addEventListener('click', function () {
       state.theme = state.theme === 'dark' ? 'light' : 'dark';
       saveSettings();
-      applyTheme();
+      switchTheme(els.themeBtn, function () {
+        applyTheme();
+        els.themeBtn.classList.add('is-swapped');
+      });
     });
     els.brandLink.addEventListener('click', function (event) {
       event.preventDefault();
-      if (state.data && state.view === 'import' && !state.abort) renderDoc({ fresh: true });
+      if (state.data && state.view === 'import' && !state.abort) openDoc();
       else window.scrollTo({ top: 0 });
     });
-    els.newBtn.addEventListener('click', function () { showImport({ focus: true }); });
-    els.importBack.addEventListener('click', function () { renderDoc({ fresh: true }); });
+    els.newBtn.addEventListener('click', function () {
+      transition('open', function () { showImport({ focus: true }); });
+    });
+    els.importBack.addEventListener('click', openDoc);
     els.createBtn.addEventListener('click', createChat);
     $('#cancel-ai').addEventListener('click', function () { if (state.abort) state.abort.abort(); });
     els.tryExample.addEventListener('click', function () {
@@ -1074,7 +1149,10 @@
     bindEvents();
     if (!readManageLink()) {
       if (restoreSession()) renderDoc();
-      else showImport();
+      else {
+        els.importView.classList.add('is-first');
+        showImport();
+      }
     }
     writeStored('localStorage', 'chatframe.ai.v1', null);
     writeStored('sessionStorage', 'chatframe.session.v2', null);

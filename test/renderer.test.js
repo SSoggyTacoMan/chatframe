@@ -70,3 +70,11 @@ test('person filter and search narrow visible messages', () => {
   assert.equal(countVisible(data, { filter: 'ann', query: 'PIZZA' }), 1);
   assert.match(renderTurns(data, { query: 'zzz', interactive: true }), /Nothing matches/);
 });
+
+test('profile pictures show one capital letter', () => {
+  const names = ['sam', 'Priya Shah', '~ jonas', 'élodie', '🎉🎉'];
+  const messages = names.map((name) => ({ type: 'message', senderRaw: name, senderKey: name, text: 'hi' }));
+  const html = renderSheet(rebuild({ source: 'generic', messages }, {}), { title: 'Test', interactive: true });
+  const people = html.slice(html.indexOf('class="people"'), html.indexOf('class="you-picker"'));
+  assert.deepEqual([...people.matchAll(/class="avatar"[^>]*>([^<]*)</g)].map((m) => m[1]), ['S', 'P', 'J', 'É', '?']);
+});

@@ -4,7 +4,8 @@
 (function (global) {
   'use strict';
 
-  var PALETTE = ['#2563eb', '#d1410c', '#c2255c', '#0b7a5b', '#7048c8', '#9a5800', '#0b7285'];
+  /* Profile pictures: a plain colour and the first letter, like a Google account without a photo. */
+  var PALETTE = ['#0288d1', '#ef6c00', '#7b1fa2', '#00897b', '#c2185b', '#5c6bc0', '#558b2f', '#d84315', '#5d4037', '#546e7a'];
 
   var ICONS = {
     'arrow-left': '<path d="M19 12H5M11 18l-6-6 6-6"/>',
@@ -67,11 +68,9 @@
     return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
   }
 
-  function initialsFor(name) {
-    var clean = String(name || '').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
-    if (!clean) return '?';
-    var parts = clean.split(/\s+/).filter(Boolean);
-    return parts.slice(0, 2).map(function (part) { return Array.from(part)[0]; }).join('').toUpperCase();
+  function letterFor(name) {
+    var match = /[\p{L}\p{N}]/u.exec(String(name || ''));
+    return match ? match[0].toUpperCase() : '?';
   }
 
   function messageWord(count) {
@@ -106,10 +105,6 @@
       byKey: byKey,
       participants: participants,
       meKey: meKey,
-      colorFor: function (key) {
-        var entry = byKey.get(key);
-        return entry ? entry.color : '#676e78';
-      },
       nameFor: function (key) {
         var entry = byKey.get(key);
         if (!entry) return 'Unknown';
@@ -120,9 +115,11 @@
     };
   }
 
-  function avatar(name, color, extraClass) {
-    return '<span class="avatar' + (extraClass ? ' ' + extraClass : '') + '" style="--p:' + color + '" aria-hidden="true">' +
-      esc(initialsFor(name)) + '</span>';
+  function avatar(key, ctx) {
+    var entry = ctx.byKey.get(key);
+    if (!entry) return '<span class="avatar context-avatar" aria-hidden="true">?</span>';
+    return '<span class="avatar" style="--p:' + entry.color + '" aria-hidden="true">' +
+      esc(letterFor(ctx.nameFor(key))) + '</span>';
   }
 
   function matches(message, query) {
@@ -191,10 +188,9 @@
   }
 
   function renderQuote(quote, ctx, query) {
-    var color = ctx.colorFor(quote.senderKey);
     var resolved = ctx.nameFor(quote.senderKey);
     var name = resolved === 'Unknown' && quote.sender ? quote.sender : resolved;
-    return '<div class="reply" style="--q:' + color + '" title="' + esc(quote.text) + '">' +
+    return '<div class="reply" title="' + esc(quote.text) + '">' +
       '<b>' + esc(name) + '</b>' + marked(quote.text, query) +
     '</div>';
   }
@@ -217,14 +213,13 @@
     var first = group.messages[0];
     var name = ctx.nameFor(group.senderKey);
     var isMe = ctx.isMe(group.senderKey);
-    var color = ctx.colorFor(group.senderKey);
     var dim = !!group.dimmed;
     var bubbles = group.messages.map(function (message) {
       return renderBubble(message, ctx, query);
     }).join('');
     var showYou = isMe && name !== 'You';
-    return '<div class="group' + (isMe ? ' me' : '') + (dim ? ' is-dimmed' : '') + '" style="--p:' + color + '">' +
-      avatar(name, color) +
+    return '<div class="group' + (isMe ? ' me' : '') + (dim ? ' is-dimmed' : '') + '">' +
+      avatar(group.senderKey, ctx) +
       '<div class="col">' +
         '<div class="meta"><b>' + esc(name) + '</b>' +
           (showYou ? '<span class="you">(you)</span>' : '') +
@@ -308,7 +303,6 @@
   function renderPeople(data, ctx, view) {
     return ctx.participants.map(function (participant) {
       var name = ctx.nameFor(participant.key);
-      var color = ctx.colorFor(participant.key);
       var isMe = ctx.isMe(participant.key);
       var count = participant.count || 0;
       var active = view.filter === participant.key;
@@ -316,8 +310,8 @@
       var attrs = view.interactive
         ? ' type="button" data-filter="' + esc(participant.key) + '" aria-pressed="' + (active ? 'true' : 'false') + '" title="Show ' + esc(name) + ' only"'
         : '';
-      return '<' + tag + ' class="person' + (active ? ' is-active' : '') + '" style="--p:' + color + '"' + attrs + '>' +
-          avatar(name, color) +
+      return '<' + tag + ' class="person' + (active ? ' is-active' : '') + '"' + attrs + '>' +
+          avatar(participant.key, ctx) +
           '<span class="person-name">' + esc(name) + (isMe && name !== 'You' ? ' <span class="you">(you)</span>' : '') + '</span>' +
           '<span class="person-count" title="' + messageWord(count) + '">' + n(count) + '</span>' +
         '</' + tag + '>';
@@ -371,10 +365,10 @@
     '</div>';
   }
 
-  /* Header of the chat window: up to three faces and everyone's names. */
+  /* Header of the chat window: up to three pictures and everyone's names. */
   function renderStack(data, ctx) {
     return ctx.participants.slice(0, 3).map(function (participant) {
-      return avatar(ctx.nameFor(participant.key), ctx.colorFor(participant.key));
+      return avatar(participant.key, ctx);
     }).join('');
   }
 
@@ -460,7 +454,6 @@
     brandMark: BRAND_MARK,
     escape: esc,
     marked: marked,
-    initialsFor: initialsFor,
     palette: PALETTE
   };
 })(typeof window !== 'undefined' ? window : globalThis);
